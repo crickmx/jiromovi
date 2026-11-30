@@ -75,6 +75,12 @@ class SessionManager {
         phone: s.phone,
         name: s.name,
         connectedAt: s.connectedAt,
+        // Diagnóstico de sordera: "conectado" con el WebSocket abierto y sin
+        // ningún evento en minutos es exactamente el síntoma de "no llegan
+        // mensajes" (30-nov-2026).
+        ws_abierto: socketVivo(s),
+        segundos_sin_eventos: s.ultimoEvento ? Math.round((Date.now() - s.ultimoEvento) / 1000) : null,
+        eventos: s.contadorEventos || {},
       });
     }
     return result;
@@ -497,6 +503,15 @@ class SessionManager {
 
     // ─── Messages (real-time new + history append) ──────────────
     sock.ev.on('messages.upsert', async ({ messages: msgs, type }) => {
+      // Diagnóstico: que el socket RECIBA es lo primero que hay que poder ver.
+      // Sin esta línea, "no llegan mensajes" no distingue socket sordo de
+      // guardado roto (el 30-nov el socket estaba conectado y no recibía nada).
+      supabaseSync.logAudit(userId, 'upsert', {
+        tipo: type || null,
+        cantidad: msgs.length,
+        jids: msgs.slice(0, 10).map((m) => `${m.key?.remoteJid || '?'}${m.key?.fromMe ? ' (mío)' : ''}`),
+        conContenido: msgs.filter((m) => m.message || m.messageStubType).length,
+      }).catch(() => {});
       for (const msg of msgs) {
         if (!msg.message && !msg.messageStubType) continue;
 
@@ -683,7 +698,10 @@ class SessionManager {
     // cambiar entre versiones de Baileys, por eso se filtra por patrón.
     if (typeof sock.ev.process === 'function') {
       sock.ev.process(async (events) => {
+        sessionData.ultimoEvento = Date.now();
         for (const nombre of Object.keys(events || {})) {
+          sessionData.contadorEventos = sessionData.contadorEventos || {};
+          sessionData.contadorEventos[nombre] = (sessionData.contadorEventos[nombre] || 0) + 1;
           if (!/history/i.test(nombre) || nombre === 'messaging-history.set') continue;
           const payload = JSON.stringify(events[nombre]);
           await supabaseSync.logAudit(userId, 'history_evento', {

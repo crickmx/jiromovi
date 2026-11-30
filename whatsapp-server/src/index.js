@@ -100,7 +100,7 @@ app.get('/health', (req, res) => {
     storage: credencialesEnDisco(),
     // Marca de despliegue: si no aparece en /health, Railway sigue con la
     // versión anterior y los cambios del servidor no están corriendo.
-    build: '2026-11-30-vigilante-y-arranque',
+    build: '2026-11-30-socket-instrumentado',
   });
 });
 
@@ -117,6 +117,11 @@ app.get('/session/:userId/status', auth, (req, res) => {
     phone: session.phone || null,
     name: session.name || null,
     connectedAt: session.connectedAt || null,
+    // Diagnóstico: un socket "abierto" que no recibe ningún evento no entrega
+    // mensajes aunque diga 'connected'.
+    ws_abierto: session.sock ? (session.sock.ws?.isOpen ?? session.sock.ws?.readyState === 1) : false,
+    segundos_sin_eventos: session.ultimoEvento ? Math.round((Date.now() - session.ultimoEvento) / 1000) : null,
+    eventos: session.contadorEventos || {},
   });
 });
 
