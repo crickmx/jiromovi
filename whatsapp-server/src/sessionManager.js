@@ -10,7 +10,31 @@ if (!fs.existsSync(SESSIONS_DIR)) {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 }
 
-const logger = pino({ level: 'warn' });
+/**
+ * Baileys avisa por su logger cosas que no llegan por ningún evento (fallos de
+ * descifrado, cierres de sesión). En Railway esos mensajes se pierden, y son la
+ * única pista cuando un dispositivo vinculado no recibe mensajes. Se guardan en
+ * memoria y cada sesión los vuelca a la auditoría agrupados.
+ */
+const logsBaileys = [];
+let volcarLogs = null;
+
+function registrarLogBaileys(linea) {
+  try {
+    for (const trozo of String(linea).split('\n')) {
+      if (!trozo.trim()) continue;
+      const j = JSON.parse(trozo);
+      if (j.level < 40) continue; // sólo warn y error
+      logsBaileys.push(`${new Date(j.time || Date.now()).toISOString().slice(11, 19)} ${j.msg || ''}`.trim());
+    }
+    if (logsBaileys.length > 200) logsBaileys.splice(0, logsBaileys.length - 200);
+    if (volcarLogs) volcarLogs();
+  } catch {
+    /* pino también manda líneas que no son JSON */
+  }
+}
+
+const logger = pino({ level: 'warn' }, { write: registrarLogBaileys });
 
 /**
  * ¿El socket está realmente abierto? El estado `status` es una bandera que se
@@ -124,6 +148,9 @@ class SessionManager {
       supabaseSync.respaldarCredenciales(userId, sessionDir).catch(() => {});
     };
     const { version } = await fetchLatestBaileysVersion();
+    // Queda en la auditoría: si WhatsApp cambia el protocolo y los mensajes dejan
+    // de llegar, la versión es lo primero que hay que mirar.
+    supabaseSync.logAudit(userId, 'baileys_version', { version: version.join('.') }).catch(() => {});
 
     const sessionData = {
       status: 'connecting',
@@ -138,6 +165,16 @@ class SessionManager {
       groupMetadata: {},    // keyed by group JID
     };
     this.sessions.set(userId, sessionData);
+
+    // Vuelca lo que loguea Baileys a la auditoría, agrupado y con un mínimo de
+    // 15 s entre escrituras (pino puede emitir ráfagas).
+    volcarLogs = () => {
+      if (!logsBaileys.length) return;
+      if (Date.now() - (sessionData.ultimoVolcadoLog || 0) < 15000) return;
+      sessionData.ultimoVolcadoLog = Date.now();
+      const lote = logsBaileys.splice(0, logsBaileys.length).slice(-20);
+      supabaseSync.logAudit(userId, 'baileys_log', { lineas: lote }).catch(() => {});
+    };
 
     const sock = makeWASocket({
       version,
