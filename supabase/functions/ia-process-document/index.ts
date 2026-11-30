@@ -90,11 +90,34 @@ Deno.serve(async (req: Request) => {
 
   } catch (err: any) {
     console.error("ia-process-document error:", err);
-    return new Response(JSON.stringify({ error: "Error interno del servidor.", detail: err.message }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    return new Response(JSON.stringify({
+      error: mensajeDeErrorIa(err),
+      detalle_tecnico: err?.message,
+    }), {
+      status: 503,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });
+
+// Un fallo del proveedor de IA (sin saldo, cuota agotada, llave invalida) NO es
+// un "Error interno del servidor." — ese mensaje mandaba al usuario a buscar el
+// bug en el codigo cuando el problema es de facturacion. OpenAI contesta 429 con
+// `insufficient_quota` / `credit_balance_exhausted` cuando la cuenta se queda sin
+// creditos, y eso es lo que hay que decirle a quien esta en pantalla.
+function mensajeDeErrorIa(err: any): string {
+  const msg = String(err?.message || err || "");
+  if (/insufficient_quota|credit_balance_exhausted|no credits remaining|exceeded your current quota|billing_hard_limit_reached/i.test(msg)) {
+    return "El servicio de IA se quedo sin saldo (OpenAI). Avisa al Administrador para recargarlo; mientras tanto puedes redactar el comunicado a mano.";
+  }
+  if (/invalid_api_key|incorrect api key/i.test(msg)) {
+    return "La llave de IA no es valida. Avisa al Administrador para reemplazarla.";
+  }
+  if (/rate limit|429/i.test(msg) && !/quota/i.test(msg)) {
+    return "El servicio de IA esta saturado en este momento. Intenta de nuevo en unos minutos.";
+  }
+  return "Error interno del servidor.";
+}
 
 // --- Types ---
 

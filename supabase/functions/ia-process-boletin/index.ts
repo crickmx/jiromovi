@@ -247,7 +247,7 @@ Deno.serve(async (req: Request) => {
           comunicado_id: "",
           titulo: email.asunto || "",
           success: false,
-          error: err.message,
+          error: mensajeDeErrorIa(err),
         });
       }
     }
@@ -265,11 +265,27 @@ Deno.serve(async (req: Request) => {
 
   } catch (err: any) {
     console.error("ia-process-boletin error:", err);
-    return new Response(JSON.stringify({ error: "Error interno del servidor.", detail: err.message }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    return new Response(JSON.stringify({
+      error: mensajeDeErrorIa(err),
+      detalle_tecnico: err?.message,
+    }), {
+      status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });
+
+// Igual que en ia-process-document: sin saldo en el proveedor de IA el usuario
+// veia un "Error interno del servidor." que no dice nada ni se puede accionar.
+function mensajeDeErrorIa(err: any): string {
+  const msg = String(err?.message || err || "");
+  if (/insufficient_quota|credit_balance_exhausted|no credits remaining|exceeded your current quota|billing_hard_limit_reached/i.test(msg)) {
+    return "El servicio de IA se quedo sin saldo (OpenAI). Avisa al Administrador para recargarlo.";
+  }
+  if (/invalid_api_key|incorrect api key/i.test(msg)) {
+    return "La llave de IA no es valida. Avisa al Administrador para reemplazarla.";
+  }
+  return "Error interno del servidor.";
+}
 
 // --- Types ---
 
