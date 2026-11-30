@@ -280,6 +280,17 @@ export default function BonosPage() {
     return () => window.removeEventListener('message', handleMessage);
   }, [clearSsoTimeout]);
 
+  // Entrar por la opción "Conciliador de cobranza" del menú de MOVI con CP ya abierto: React reusa este
+  // componente (misma página que /produccion) y se quedaba en la sección anterior (p. ej. Inicio, la más
+  // pesada). Se lleva el iframe directo al Conciliador.
+  useEffect(() => {
+    if (location.pathname !== CONCILIADOR_MOVI_PATH || activePathRef.current === CONCILIADOR_CP_PATH) return;
+    setActivePath(CONCILIADOR_CP_PATH);   // sin SSO confirmado: el SSO se rehace con next=/conciliacion/
+    if (ssoConfirmedRef.current) {
+      iframeRef.current?.contentWindow?.postMessage({ type: 'bonos:navigate', url: CONCILIADOR_CP_PATH }, BONOS_URL);
+    }
+  }, [location.pathname]);
+
   // Persiste la última sección visitada del CP para restaurarla al volver
   useEffect(() => {
     if (activePath && activePath !== SICAS_CCJ_REPORTS_PATH) {
@@ -367,7 +378,7 @@ export default function BonosPage() {
       >
         <LoadingOrb size={120} theme="light" />
         <div className="flex flex-col items-center gap-1">
-          <span className="text-neutral-800 font-semibold text-sm tracking-wide">Conectando con Central de Produccion</span>
+          <span className="text-neutral-800 font-semibold text-sm tracking-wide">{activePath === CONCILIADOR_CP_PATH ? 'Conectando con el Conciliador de cobranza' : 'Conectando con Central de Produccion'}</span>
           <div className="flex gap-1 mt-1">
             {[0, 1, 2].map((i) => (
               <div
@@ -389,7 +400,11 @@ export default function BonosPage() {
     );
   }
 
+  // Entrando al Conciliador, mientras CP no manda los permisos solo se muestra esa opción
+  // (antes aparecía el menú completo de CP, como si fuera a cargar todo)
+  const soloConciliador = activePath === CONCILIADOR_CP_PATH && !perms.role;
   const visibleSections = SECTIONS.filter(s =>
+    soloConciliador ? s.path === CONCILIADOR_CP_PATH :
     s.path === SICAS_CCJ_REPORTS_PATH
       ? activePath === SICAS_CCJ_REPORTS_PATH || s.show(perms)
       : s.show(perms),
@@ -499,7 +514,7 @@ export default function BonosPage() {
             >
               <LoadingOrb size={120} theme="light" />
               <div className="flex flex-col items-center gap-1">
-                <span className="text-neutral-800 font-semibold text-sm tracking-wide">Cargando Central de Produccion</span>
+                <span className="text-neutral-800 font-semibold text-sm tracking-wide">{activePath === CONCILIADOR_CP_PATH ? 'Cargando Conciliador de cobranza' : 'Cargando Central de Produccion'}</span>
                 <div className="flex gap-1 mt-1">
                   {[0, 1, 2].map((i) => (
                     <div
