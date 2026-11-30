@@ -1010,8 +1010,16 @@ class SupabaseSync {
   async logAudit(userId, action, details = {}) {
     if (!this.enabled) return;
     try {
-      await this.supabase.from('whatsapp_audit_log').insert({ user_id: userId, action, details });
-    } catch {}
+      // El error hay que leerlo del resultado: PostgREST no lanza, y sin esto un
+      // rechazo (p. ej. el check de `action`) deja la auditoría vacía sin que
+      // nadie se entere — la instrumentación parece puesta y no escribe nada.
+      const { error } = await this.supabase
+        .from('whatsapp_audit_log')
+        .insert({ user_id: userId, action, details });
+      if (error) console.error(`[Sync] audit log rechazado (${action}):`, error.message);
+    } catch (err) {
+      console.error(`[Sync] audit log falló (${action}):`, err.message);
+    }
   }
 }
 
