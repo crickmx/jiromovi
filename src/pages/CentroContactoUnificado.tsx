@@ -922,19 +922,19 @@ function ConnectionView({
     <div className="h-full overflow-y-auto">
       <div className="max-w-lg mx-auto p-6 space-y-6">
         {/* WA MOVI status (always active) */}
-        <div className="rounded-2xl border bg-emerald-50 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-800/40 p-5">
+        <div className="rounded-2xl border bg-blue-50 dark:bg-blue-900/10 border-blue-200 dark:border-blue-800/40 p-5">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-800/30 flex items-center justify-center">
-              <Wifi className="w-6 h-6 text-emerald-600" />
+            <div className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-800/30 flex items-center justify-center">
+              <Wifi className="w-6 h-6 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-emerald-800 dark:text-emerald-200">WA MOVI</h3>
-              <p className="text-xs text-emerald-600 dark:text-emerald-400">
+              <h3 className={cn('text-sm font-bold', CHANNEL_COLORS.wa_movi.text)}>WA MOVI</h3>
+              <p className="text-xs text-blue-600 dark:text-blue-400">
                 Siempre activo. Los mensajes de clientes llegan automaticamente a tu bandeja.
               </p>
             </div>
-            <span className="ml-auto flex items-center gap-1.5 px-2.5 py-1 bg-emerald-100 dark:bg-emerald-800/40 rounded-full text-[11px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wide">
-              <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+            <span className="ml-auto flex items-center gap-1.5 px-2.5 py-1 bg-blue-100 dark:bg-blue-800/40 rounded-full text-[11px] font-bold text-blue-700 dark:text-blue-300 uppercase tracking-wide">
+              <span className={cn('w-2 h-2 rounded-full animate-pulse', CHANNEL_COLORS.wa_movi.dot)} />
               Activo
             </span>
           </div>
@@ -963,10 +963,10 @@ function ConnectionView({
           </div>
         )}
 
-        <div className={cn('rounded-2xl border p-6', isConnected ? 'bg-teal-50 dark:bg-teal-900/10 border-teal-200 dark:border-teal-800/40' : isError ? 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800/40' : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700')}>
+        <div className={cn('rounded-2xl border p-6', isConnected ? 'bg-emerald-50 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-800/40' : isError ? 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800/40' : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-700')}>
           <div className="flex items-center gap-4 mb-4">
-            <div className={cn('w-14 h-14 rounded-2xl flex items-center justify-center', isConnected ? 'bg-teal-100 dark:bg-teal-800/30' : isError ? 'bg-red-100 dark:bg-red-800/30' : 'bg-neutral-100 dark:bg-white/5')}>
-              {isConnected ? <Wifi className="w-7 h-7 text-teal-600" /> : isError ? <AlertCircle className="w-7 h-7 text-red-600" /> : <WifiOff className="w-7 h-7 text-neutral-500" />}
+            <div className={cn('w-14 h-14 rounded-2xl flex items-center justify-center', isConnected ? 'bg-emerald-100 dark:bg-emerald-800/30' : isError ? 'bg-red-100 dark:bg-red-800/30' : 'bg-neutral-100 dark:bg-white/5')}>
+              {isConnected ? <Wifi className="w-7 h-7 text-emerald-600" /> : isError ? <AlertCircle className="w-7 h-7 text-red-600" /> : <WifiOff className="w-7 h-7 text-neutral-500" />}
             </div>
             <div>
               <h2 className="text-lg font-bold text-neutral-900 dark:text-white">
@@ -979,7 +979,7 @@ function ConnectionView({
           </div>
 
           {isConnected && waSession?.connected_at && (
-            <div className="text-xs text-teal-600 dark:text-teal-400 mb-4">
+            <div className="text-xs text-emerald-600 dark:text-emerald-400 mb-4">
               Conectado desde: {new Date(waSession.connected_at).toLocaleString('es-MX')}
             </div>
           )}
@@ -987,7 +987,7 @@ function ConnectionView({
           <div className="flex flex-wrap items-center gap-3">
             {!isConnected && (
               <button onClick={onConnect} disabled={!providerConfigured || !!avisoConexion}
-                className="flex items-center gap-2 px-5 py-3 bg-teal-600 hover:bg-teal-700 disabled:bg-neutral-300 disabled:dark:bg-neutral-700 text-white disabled:text-neutral-500 rounded-xl text-sm font-medium transition-colors">
+                className="flex items-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-neutral-300 disabled:dark:bg-neutral-700 text-white disabled:text-neutral-500 rounded-xl text-sm font-medium transition-colors">
                 <QrCode className="w-4 h-4" />
                 {isQrPending || isConnecting ? 'Reintentar' : 'Conectar WhatsApp'}
               </button>
@@ -1026,7 +1026,7 @@ function ConnectionView({
                 <div className="text-center p-4">
                   {polling ? (
                     <>
-                      <div className="w-10 h-10 border-[3px] border-teal-500/20 border-t-teal-500 rounded-full animate-spin mx-auto mb-3" />
+                      <div className="w-10 h-10 border-[3px] border-emerald-500/20 border-t-emerald-500 rounded-full animate-spin mx-auto mb-3" />
                       <p className="text-xs text-neutral-500 dark:text-neutral-400">Generando codigo QR...</p>
                     </>
                   ) : (
@@ -1040,9 +1040,9 @@ function ConnectionView({
             </div>
             {qrCode && (
               <div className="mb-4">
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-teal-50 dark:bg-teal-900/20 rounded-full">
-                  <span className="w-2 h-2 rounded-full bg-teal-500 animate-pulse" />
-                  <span className="text-xs font-medium text-teal-700 dark:text-teal-300">Esperando escaneo...</span>
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 rounded-full">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Esperando escaneo...</span>
                 </div>
               </div>
             )}
@@ -1064,8 +1064,8 @@ function ConnectionView({
           </h3>
           <ul className="text-xs text-neutral-500 dark:text-neutral-400 space-y-2">
             <li className="flex items-start gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 flex-shrink-0" /> WA MOVI siempre esta activo y recibe mensajes de clientes de forma independiente.</li>
-            <li className="flex items-start gap-2"><span className="w-1.5 h-1.5 rounded-full bg-teal-400 mt-1.5 flex-shrink-0" /> WA Personal requiere vincular tu celular para sincronizar tus conversaciones personales.</li>
-            <li className="flex items-start gap-2"><span className="w-1.5 h-1.5 rounded-full bg-teal-400 mt-1.5 flex-shrink-0" /> Si cierras sesion desde tu celular, la conexion de WA Personal se desconectara automaticamente.</li>
+            <li className="flex items-start gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 flex-shrink-0" /> WA Personal requiere vincular tu celular para sincronizar tus conversaciones personales.</li>
+            <li className="flex items-start gap-2"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 flex-shrink-0" /> Si cierras sesion desde tu celular, la conexion de WA Personal se desconectara automaticamente.</li>
             <li className="flex items-start gap-2"><span className="w-1.5 h-1.5 rounded-full bg-neutral-300 mt-1.5 flex-shrink-0" /> Ambos canales se combinan en una sola bandeja en "Conversaciones".</li>
           </ul>
         </div>
