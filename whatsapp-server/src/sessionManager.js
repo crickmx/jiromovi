@@ -548,6 +548,9 @@ class SessionManager {
         cantidad: msgs.length,
         jids: msgs.slice(0, 10).map((m) => `${m.key?.remoteJid || '?'}${m.key?.fromMe ? ' (mío)' : ''}`),
         conContenido: msgs.filter((m) => m.message || m.messageStubType).length,
+        // Si el sobre llega pero no se puede descifrar, aquí se ve el tipo crudo
+        // (p. ej. senderKeyDistributionMessage) en vez de desaparecer en silencio.
+        tiposCrudos: msgs.slice(0, 5).map((m) => Object.keys(m.message || {}).join('|') || 'sin_message'),
       }).catch(() => {});
       for (const msg of msgs) {
         if (!msg.message && !msg.messageStubType) continue;
