@@ -24,6 +24,22 @@ export interface WorkspaceNavItem {
   excludePrefixes?: string[];
   /** Módulo que por ahora sólo existe en beta.movi.digital (ver RUTAS_SOLO_BETA). */
   soloBeta?: boolean;
+  /** Solo si Central de Producción le habilitó el Conciliador (ver tieneConciliadorCP). */
+  requiereConciliador?: boolean;
+}
+
+// ── Conciliador de cobranza (Central de Producción) ─────────────────────────
+// El permiso vive en CP; CP lo avisa (bonos:userinfo) al abrir Central Producción y BonosPage lo guarda
+// aquí. Mientras no se sepa, la opción no se muestra. Se borra al iniciar/terminar "Ver como" y al salir.
+const CP_CONCILIADOR_KEY = 'cp_conciliador';
+export function tieneConciliadorCP(): boolean {
+  try { return localStorage.getItem(CP_CONCILIADOR_KEY) === '1'; } catch { return false; }
+}
+export function guardarConciliadorCP(ok: boolean | null): void {
+  try {
+    if (ok) localStorage.setItem(CP_CONCILIADOR_KEY, '1');
+    else localStorage.removeItem(CP_CONCILIADOR_KEY);
+  } catch { /* sin almacenamiento: la opción simplemente no aparece */ }
 }
 
 export interface WorkspaceDefinition {
@@ -121,7 +137,7 @@ const WORKSPACE_PRODUCCION: WorkspaceDefinition = {
   items: [
     { path: '/produccion', label: 'Central Producción', icon: TrendingUp, visibleTo: ALL_ROLES },
     // Conciliador de cobranza (beta): abre CP en el Conciliador; CP decide quién entra (Mesa de Control / admin)
-    { path: '/produccion/conciliador', label: 'Conciliador de cobranza', icon: ArrowLeftRight, visibleTo: NOT_AGENT },
+    { path: '/produccion/conciliador', label: 'Conciliador de cobranza', icon: ArrowLeftRight, visibleTo: NOT_AGENT, requiereConciliador: true },
   ],
 };
 
@@ -374,6 +390,7 @@ export function isWorkspaceVisible(ws: WorkspaceDefinition, userRole: UserRole):
 
 export function isItemVisible(item: WorkspaceNavItem, userRole: UserRole): boolean {
   if (item.soloBeta && !isBetaHost()) return false;
+  if (item.requiereConciliador && !tieneConciliadorCP()) return false;
   if (item.visibleTo.length === 0) return true;
   return item.visibleTo.includes(userRole);
 }

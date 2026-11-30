@@ -4,6 +4,7 @@ import { useMoviAuth } from '../contexts/MoviAuthContext';
 import { useImpersonation } from '../contexts/ImpersonationContext';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { supabase } from '../lib/supabase';
+import { guardarConciliadorCP } from '../lib/workspaceConfig';
 import { Hop as Home, ChartBar as BarChart2, DollarSign, Target, BookOpen, CloudUpload as UploadCloud, Trophy, CircleAlert as AlertCircle, FileText, FileSpreadsheet, Calculator, ListFilter as Filter, Tag, Users, UserCheck, Settings, Clock, RefreshCw, MapPin, Paintbrush, LayoutDashboard, Menu, X, ArrowLeftRight } from 'lucide-react';
 import { LoadingOrb } from '../components/loading/LoadingOrb';
 import { LoadingFactCard } from '../components/loading/LoadingFactCard';
@@ -100,7 +101,11 @@ export default function BonosPage() {
   const [activePath, setActivePath] = useState(() => {
     if (location.pathname === '/produccion/reportes-sicas-ccj') return SICAS_CCJ_REPORTS_PATH;
     if (location.pathname === CONCILIADOR_MOVI_PATH) return CONCILIADOR_CP_PATH;
-    try { return sessionStorage.getItem(CP_PATH_KEY) || '/'; } catch { return '/'; }
+    // El Conciliador solo se abre directo desde su opción del menú de MOVI, nunca como "última sección"
+    try {
+      const ult = sessionStorage.getItem(CP_PATH_KEY) || '/';
+      return ult === CONCILIADOR_CP_PATH ? '/' : ult;
+    } catch { return '/'; }
   });
   const activePathRef = useRef(activePath);
   activePathRef.current = activePath;
@@ -216,7 +221,13 @@ export default function BonosPage() {
         const p: string = event.data.path || '/';
         const match = SECTIONS.slice().reverse().find(s => p.startsWith(s.path) && s.path !== '/')
           ?? (p === '/' ? SECTIONS[0] : null);
-        if (match) setActivePath(match.path);
+        if (match) {
+          setActivePath(match.path);
+          // Desde el Conciliador se fue a otra sección de CP: la ruta de MOVI vuelve a /produccion
+          if (match.path !== CONCILIADOR_CP_PATH && window.location.pathname === CONCILIADOR_MOVI_PATH) {
+            navigate('/produccion', { replace: true });
+          }
+        }
       }
 
       if (type === 'bonos:navigate') {
@@ -273,6 +284,8 @@ export default function BonosPage() {
           // CP viejo sin este campo: se asume que sí (todos los roles de siempre ven Cobranza Pendiente)
           can_cobranza: (event.data.can_cobranza ?? event.data.payload?.can_cobranza) !== false,
         });
+        // Para mostrar u ocultar "Conciliador de cobranza" en el menú de MOVI
+        guardarConciliadorCP(!!(event.data.can_conciliador ?? event.data.payload?.can_conciliador));
       }
     }
 
@@ -283,17 +296,21 @@ export default function BonosPage() {
   // Entrar por la opción "Conciliador de cobranza" del menú de MOVI con CP ya abierto: React reusa este
   // componente (misma página que /produccion) y se quedaba en la sección anterior (p. ej. Inicio, la más
   // pesada). Se lleva el iframe directo al Conciliador.
+  // Al revés: entrar por "Central Producción" estando en el Conciliador regresa a Inicio de CP.
   useEffect(() => {
-    if (location.pathname !== CONCILIADOR_MOVI_PATH || activePathRef.current === CONCILIADOR_CP_PATH) return;
-    setActivePath(CONCILIADOR_CP_PATH);   // sin SSO confirmado: el SSO se rehace con next=/conciliacion/
+    const destino = location.pathname === CONCILIADOR_MOVI_PATH
+      ? (activePathRef.current === CONCILIADOR_CP_PATH ? null : CONCILIADOR_CP_PATH)
+      : (location.pathname === '/produccion' && activePathRef.current === CONCILIADOR_CP_PATH ? '/' : null);
+    if (!destino) return;
+    setActivePath(destino);   // sin SSO confirmado: el SSO se rehace con next=destino
     if (ssoConfirmedRef.current) {
-      iframeRef.current?.contentWindow?.postMessage({ type: 'bonos:navigate', url: CONCILIADOR_CP_PATH }, BONOS_URL);
+      iframeRef.current?.contentWindow?.postMessage({ type: 'bonos:navigate', url: destino }, BONOS_URL);
     }
   }, [location.pathname]);
 
   // Persiste la última sección visitada del CP para restaurarla al volver
   useEffect(() => {
-    if (activePath && activePath !== SICAS_CCJ_REPORTS_PATH) {
+    if (activePath && activePath !== SICAS_CCJ_REPORTS_PATH && activePath !== CONCILIADOR_CP_PATH) {
       try { sessionStorage.setItem(CP_PATH_KEY, activePath); } catch {}
     }
   }, [activePath]);
@@ -311,7 +328,8 @@ export default function BonosPage() {
       navigate('/produccion/reportes-sicas-ccj');
       return;
     }
-    if (location.pathname !== '/produccion') navigate('/produccion');
+    const rutaMovi = path === CONCILIADOR_CP_PATH ? CONCILIADOR_MOVI_PATH : '/produccion';
+    if (location.pathname !== rutaMovi) navigate(rutaMovi);
     iframeRef.current?.contentWindow?.postMessage(
       { type: 'bonos:navigate', url: path },
       BONOS_URL

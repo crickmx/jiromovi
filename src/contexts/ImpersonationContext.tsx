@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { guardarConciliadorCP } from '../lib/workspaceConfig';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
 import { cargarPermisosAdicionales } from '../lib/permisosUtils';
@@ -187,6 +188,7 @@ export function ImpersonationProvider({ children }: { children: ReactNode }) {
 
     setSession(newSession);
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(newSession));
+    guardarConciliadorCP(null);   // el permiso de CP era del admin, no del usuario que se va a ver
     return true;
   }, []);
 
@@ -204,6 +206,7 @@ export function ImpersonationProvider({ children }: { children: ReactNode }) {
 
     setSession(null);
     sessionStorage.removeItem(STORAGE_KEY);
+    guardarConciliadorCP(null);
 
     // Restore the real user's theme by reloading their office color
     const { data: { user } } = await supabase.auth.getUser();
