@@ -597,6 +597,13 @@ class SessionManager {
       const prog = progress !== undefined ? ` progress=${progress}%` : '';
       console.log(`[${userId}] messaging-history.set: ${msgs.length} messages received (isLatest=${isLatest}${prog} ${label})`);
 
+      // Diagnóstico: queda en la base qué lote mandó WhatsApp y si es el último.
+      // Sin esto, "no se sincronizó" es indistinguible de "WhatsApp no lo mandó".
+      supabaseSync.logAudit(userId, 'history_lote', {
+        mensajes: msgs.length, syncType: syncType || null,
+        progress: progress ?? null, isLatest: !!isLatest,
+      }).catch(() => {});
+
       // Store all in memory
       let stored = 0;
       // El historial trae el nombre de cada chat que ha escrito; es la única
@@ -669,6 +676,23 @@ class SessionManager {
         console.error(`[${userId}] History sync error:`, err.message);
       });
     });
+
+    // Cualquier otro evento de historial (p. ej. messaging-history.status, que
+    // dice si WhatsApp TERMINÓ de mandarlo) queda en la auditoría: es la única
+    // ventana a un proceso que no controlamos. El nombre exacto del evento puede
+    // cambiar entre versiones de Baileys, por eso se filtra por patrón.
+    if (typeof sock.ev.process === 'function') {
+      sock.ev.process(async (events) => {
+        for (const nombre of Object.keys(events || {})) {
+          if (!/history/i.test(nombre) || nombre === 'messaging-history.set') continue;
+          const payload = JSON.stringify(events[nombre]);
+          await supabaseSync.logAudit(userId, 'history_evento', {
+            evento: nombre,
+            payload: payload.length > 400 ? payload.slice(0, 400) : payload,
+          }).catch(() => {});
+        }
+      });
+    }
 
     // ─── Message Status Updates ─────────────────────────────────
     sock.ev.on('messages.update', (updates) => {

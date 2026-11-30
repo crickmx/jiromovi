@@ -456,6 +456,11 @@ export default function CentroContactoUnificado() {
     setSyncingHistory(false);
     if (result?.error) {
       setSyncResult(`Error: ${result.error}`);
+    } else if (result?.iniciado) {
+      // El servidor contesta en el acto y sigue reenviando en segundo plano: no
+      // es un "0 conversaciones", es trabajo en curso.
+      setSyncResult('Sincronización iniciada. Los mensajes van entrando en los próximos minutos; recarga la bandeja en un rato.');
+      loadAll();
     } else {
       setSyncResult(`Sincronizado: ${result?.synced || 0} conversaciones actualizadas`);
       loadAll();

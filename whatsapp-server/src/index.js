@@ -229,11 +229,21 @@ app.get('/session/:userId/messages/:phone', auth, (req, res) => {
 // Useful after reconnect when messages.set / messaging-history.set already fired
 app.post('/session/:userId/sync-history', auth, async (req, res) => {
   const { userId } = req.params;
+  const session = sessionManager.getSession(userId);
+  if (!session || session.status !== 'connected') {
+    return res.status(409).json({ success: false, error: 'Sesión no conectada' });
+  }
+  // Reenviar todo el store puede tardar minutos (descarga la multimedia de cada
+  // mensaje). Se contesta en el acto y sigue en segundo plano: si se espera aquí,
+  // el proxy corta a los 30 s y la pantalla muestra "Signal timed out" mientras
+  // el trabajo continúa igual.
+  const enMemoria = Object.values(session.messageStore || {}).reduce((s, m) => s + m.length, 0);
+  res.json({ success: true, iniciado: true, total: enMemoria });
   try {
     const result = await sessionManager.triggerHistorySync(userId, supabaseSync);
-    res.json({ success: true, ...result });
+    console.log(`[${userId}] sync-history manual terminado:`, JSON.stringify(result));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error(`[${userId}] sync-history manual falló:`, err.message);
   }
 });
 

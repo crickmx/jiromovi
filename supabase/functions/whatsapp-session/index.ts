@@ -1082,7 +1082,7 @@ Deno.serve(async (req: Request) => {
 
           if (syncResp.ok) {
             const syncData = await syncResp.json();
-            return json({ success: true, synced: syncData.synced || 0, total: syncData.total || 0 });
+            return json({ success: true, synced: syncData.synced || 0, total: syncData.total || 0, iniciado: !!syncData.iniciado });
           } else {
             const errText = await syncResp.text().catch(() => "");
             return json({ success: false, error: `Server returned ${syncResp.status}: ${errText.slice(0, 100)}` });
