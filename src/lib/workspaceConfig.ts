@@ -120,6 +120,8 @@ const WORKSPACE_PRODUCCION: WorkspaceDefinition = {
   visibleTo: ALL_ROLES,
   items: [
     { path: '/produccion', label: 'Central Producción', icon: TrendingUp, visibleTo: ALL_ROLES },
+    // Conciliador de cobranza (beta): abre CP en el Conciliador; CP decide quién entra (Mesa de Control / admin)
+    { path: '/produccion/conciliador', label: 'Conciliador de cobranza', icon: ArrowLeftRight, visibleTo: NOT_AGENT },
   ],
 };
 

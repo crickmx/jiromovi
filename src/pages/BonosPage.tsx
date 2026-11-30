@@ -4,7 +4,7 @@ import { useMoviAuth } from '../contexts/MoviAuthContext';
 import { useImpersonation } from '../contexts/ImpersonationContext';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { supabase } from '../lib/supabase';
-import { Hop as Home, ChartBar as BarChart2, DollarSign, Target, BookOpen, CloudUpload as UploadCloud, Trophy, CircleAlert as AlertCircle, FileText, FileSpreadsheet, Calculator, ListFilter as Filter, Tag, Users, UserCheck, Settings, Clock, RefreshCw, MapPin, Paintbrush, LayoutDashboard, Menu, X } from 'lucide-react';
+import { Hop as Home, ChartBar as BarChart2, DollarSign, Target, BookOpen, CloudUpload as UploadCloud, Trophy, CircleAlert as AlertCircle, FileText, FileSpreadsheet, Calculator, ListFilter as Filter, Tag, Users, UserCheck, Settings, Clock, RefreshCw, MapPin, Paintbrush, LayoutDashboard, Menu, X, ArrowLeftRight } from 'lucide-react';
 import { LoadingOrb } from '../components/loading/LoadingOrb';
 import { LoadingFactCard } from '../components/loading/LoadingFactCard';
 import SicasCCJReports from './SicasCCJReports';
@@ -38,9 +38,17 @@ interface BonosPerms {
   can_campanias: boolean;
   can_users: boolean;
   can_simulador: boolean;
+  can_conciliador: boolean;  // Conciliador de cobranza (admin o Ejecutivo Mesa de Control con la casilla)
+  can_cobranza: boolean;     // Cobranza Pendiente (todos los roles; Mesa de Control solo con su casilla)
 }
 
-const DEFAULT_PERMS: BonosPerms = { role: '', can_admin: false, can_campanias: false, can_users: false, can_simulador: false };
+const DEFAULT_PERMS: BonosPerms = { role: '', can_admin: false, can_campanias: false, can_users: false, can_simulador: false, can_conciliador: false, can_cobranza: true };
+
+// Ejecutivo Mesa de Control: fuera de la jerarquía de producción; solo ve Conciliador y/o Cobranza Pendiente
+const no_mesa = (p: BonosPerms) => p.role !== 'mesa_control';
+// Opción propia del menú de MOVI: abre CP directo en el Conciliador
+const CONCILIADOR_MOVI_PATH = '/produccion/conciliador';
+const CONCILIADOR_CP_PATH = '/conciliacion/';
 
 type SectionDef = {
   label: string;
@@ -52,12 +60,13 @@ type SectionDef = {
 const no_dirreg = (p: BonosPerms) => p.can_admin && p.role !== 'dirreg';
 
 const SECTIONS: SectionDef[] = [
-  { label: 'Inicio', path: '/', icon: Home, show: () => true },
-  { label: 'Dashboard', path: '/reporting/dashboard/', icon: BarChart2, show: () => true },
-  { label: 'Polizas', path: '/etl/polizas/', icon: FileText, show: () => true },
-  { label: 'Cob. Pendiente', path: '/etl/cobranza-pendiente/', icon: Clock, show: () => true },
-  { label: 'Renovaciones', path: '/reporting/renovaciones/', icon: RefreshCw, show: () => true },
-  { label: 'Produccion', path: '/calculations/results/', icon: DollarSign, show: () => true },
+  { label: 'Inicio', path: '/', icon: Home, show: no_mesa },
+  { label: 'Dashboard', path: '/reporting/dashboard/', icon: BarChart2, show: no_mesa },
+  { label: 'Polizas', path: '/etl/polizas/', icon: FileText, show: no_mesa },
+  { label: 'Cob. Pendiente', path: '/etl/cobranza-pendiente/', icon: Clock, show: p => p.can_cobranza },
+  { label: 'Renovaciones', path: '/reporting/renovaciones/', icon: RefreshCw, show: no_mesa },
+  { label: 'Produccion', path: '/calculations/results/', icon: DollarSign, show: no_mesa },
+  { label: 'Conciliador de cobranza', path: CONCILIADOR_CP_PATH, icon: ArrowLeftRight, show: p => p.can_conciliador },
   { label: 'Simulador de Metas', path: '/simulador/', icon: Calculator, show: p => p.can_simulador },
   { label: 'Metas', path: '/metas/', icon: Target, show: p => p.can_admin },
   { label: 'Config. Metas', path: '/metas/config/', icon: Target, show: no_dirreg },
@@ -90,6 +99,7 @@ export default function BonosPage() {
   const CP_PATH_KEY = 'cp_last_path';
   const [activePath, setActivePath] = useState(() => {
     if (location.pathname === '/produccion/reportes-sicas-ccj') return SICAS_CCJ_REPORTS_PATH;
+    if (location.pathname === CONCILIADOR_MOVI_PATH) return CONCILIADOR_CP_PATH;
     try { return sessionStorage.getItem(CP_PATH_KEY) || '/'; } catch { return '/'; }
   });
   const activePathRef = useRef(activePath);
@@ -259,6 +269,9 @@ export default function BonosPage() {
           can_campanias: !!(event.data.can_campanias ?? event.data.payload?.can_campanias),
           can_users: !!(event.data.can_users ?? event.data.payload?.can_users),
           can_simulador: !!(event.data.can_simulador ?? event.data.payload?.can_simulador),
+          can_conciliador: !!(event.data.can_conciliador ?? event.data.payload?.can_conciliador),
+          // CP viejo sin este campo: se asume que sí (todos los roles de siempre ven Cobranza Pendiente)
+          can_cobranza: (event.data.can_cobranza ?? event.data.payload?.can_cobranza) !== false,
         });
       }
     }
