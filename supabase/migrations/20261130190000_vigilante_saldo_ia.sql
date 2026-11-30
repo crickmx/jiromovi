@@ -10,11 +10,13 @@
 --   * notificacion in-app (`notificaciones`, tipo_codigo 'ia_saldo_*')
 --   * correo via Resend (por omision a IA_ALERTA_EMAILS o ccjimenez@jiro.com.mx)
 --
--- Con solo el secreto OPENAI_API_KEY ya detecta el saldo AGOTADO (prueba real de
--- la llave). Para que ademas avise ANTES, cuando queda poco, hay que cargar:
---   OPENAI_ADMIN_KEY        llave de administracion (read-only) de la organizacion
---   OPENAI_PRESUPUESTO_USD  presupuesto mensual (por omision 50)
---   OPENAI_ALERTA_PCT       % consumido que dispara el aviso (por omision 20)
+-- Vigila el proveedor ACTIVO: la misma cuenta de OpenRouter que usa el agente de
+-- Hermes (`GET /api/v1/key` da `limit_remaining`, asi que el aviso de "saldo bajo"
+-- es real, sin llaves extra). Si OpenRouter no estuviera configurado, vigila
+-- OpenAI: ahi solo puede avisar cuando el saldo YA se agoto, porque una llave
+-- normal no puede leer el saldo de OpenAI.
+--
+-- Umbral del aviso anticipado: secreto OPENROUTER_ALERTA_USD (por omision 5 USD).
 --
 -- Idempotente: si el trabajo ya existe, se reemplaza la definicion.
 

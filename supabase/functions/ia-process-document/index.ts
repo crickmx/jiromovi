@@ -21,10 +21,10 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    const ia = proveedorIa();
 
-    if (!openaiKey) {
-      return new Response(JSON.stringify({ error: "OPENAI_API_KEY no configurada." }), {
+    if (!ia.apiKey) {
+      return new Response(JSON.stringify({ error: "No hay llave de IA configurada (OPENROUTER_API_KEY ni OPENAI_API_KEY)." }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -46,15 +46,15 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const article = await generateArticle(openaiKey, rawText, body.titulo_sugerido);
+    const article = await generateArticle(ia, rawText, body.titulo_sugerido);
 
-    // Generate background image with DALL-E 3
+    // Generate background image with the image model
     let bgImageUrl = FALLBACK_BACKGROUNDS[Math.floor(Math.random() * FALLBACK_BACKGROUNDS.length)];
     try {
-      const dalleUrl = await generateImage(openaiKey, article);
+      const dalleUrl = await generateImage(ia, article);
       bgImageUrl = dalleUrl;
     } catch (imgErr: any) {
-      console.error("Error generating DALL-E image, using fallback:", imgErr.message);
+      console.error("Error generating the AI image, using fallback:", imgErr.message);
     }
 
     // Build composite image (title + logo + category overlay on background)
@@ -152,7 +152,10 @@ async function buildAndUploadComposite(params: CompositeParams): Promise<string 
   const bgResp = await fetch(params.bgUrl);
   if (!bgResp.ok) throw new Error(`Failed to fetch bg image: ${params.bgUrl}`);
   const bgBuf = await bgResp.arrayBuffer();
-  const bgBase64 = `data:image/jpeg;base64,${btoa(String.fromCharCode(...new Uint8Array(bgBuf)))}`;
+  // El tipo real lo dice la respuesta: el generador puede devolver PNG aunque se
+  // le pida JPEG, y un data URI con el mime equivocado ensucia el SVG.
+  const bgMime = (bgResp.headers.get("content-type") || "image/jpeg").split(";")[0];
+  const bgBase64 = `data:${bgMime};base64,${bytesToBase64(new Uint8Array(bgBuf))}`;
 
   // Download logo if available
   let logoBase64 = "";
@@ -162,7 +165,7 @@ async function buildAndUploadComposite(params: CompositeParams): Promise<string 
       if (logoResp.ok) {
         const logoBuf = await logoResp.arrayBuffer();
         const ct = logoResp.headers.get("content-type") || "image/png";
-        logoBase64 = `data:${ct};base64,${btoa(String.fromCharCode(...new Uint8Array(logoBuf)))}`;
+        logoBase64 = `data:${ct};base64,${bytesToBase64(new Uint8Array(logoBuf))}`;
       }
     } catch (_) { /* skip logo on error */ }
   }
@@ -314,7 +317,7 @@ function escapeXml(str: string): string {
 // --- Article Generation ---
 
 async function generateArticle(
-  apiKey: string,
+  ia: ProveedorIa,
   content: string,
   tituloSugerido?: string,
 ): Promise<ArticleResult> {
@@ -373,14 +376,14 @@ Responde UNICAMENTE con un objeto JSON valido:
   "tiempo_lectura": "string - Ej: '4 min de lectura'"
 }`;
 
-  const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+  const resp = await fetch(`${ia.baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`,
+      "Authorization": `Bearer ${ia.apiKey}`,
     },
     body: JSON.stringify({
-      model: "gpt-4o",
+      model: ia.modeloTexto,
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
@@ -393,26 +396,104 @@ Responde UNICAMENTE con un objeto JSON valido:
 
   if (!resp.ok) {
     const errText = await resp.text();
-    throw new Error(`OpenAI API error: ${resp.status} - ${errText}`);
+    throw new Error(`Proveedor de IA (${ia.via}) error: ${resp.status} - ${errText}`);
   }
 
   const data = await resp.json();
   const content_raw = data.choices?.[0]?.message?.content;
 
-  if (!content_raw) throw new Error("OpenAI no devolvio contenido.");
+  if (!content_raw) throw new Error("El proveedor de IA no devolvio contenido.");
 
   const article: ArticleResult = JSON.parse(content_raw);
 
   if (!article.titulo || !article.contenido_html) {
-    throw new Error("Respuesta de OpenAI incompleta: falta titulo o contenido_html.");
+    throw new Error("Respuesta del proveedor de IA incompleta: falta titulo o contenido_html.");
   }
 
   return article;
 }
 
+// --- Proveedor de IA ---
+//
+// La capa de IA de MOVI corre sobre la MISMA cuenta de OpenRouter que usa el
+// agente de Hermes: misma llave, mismos modelos. Asi el modulo no depende del
+// saldo de OpenAI (que se agoto el 30-nov-2026 y tumbo toda la generacion con IA).
+// Si `OPENROUTER_API_KEY` no esta cargada se cae a OpenAI, que era el
+// comportamiento anterior: el cambio de proveedor no deja ninguna ventana rota.
+//
+// Modelos por omision (los de Hermes): `deepseek/deepseek-v4.1-flash` para el
+// texto e `google/gemini-3.1-flash-image` para la portada. La imagen configurada
+// en Hermes (`black-forest-labs/flux-3-image-klein`) tarda ~163 s, que se pasa del
+// limite de tiempo de la funcion; gemini responde en ~10 s con la misma calidad
+// para una portada. Se puede cambiar sin tocar el codigo con IA_MODELO_IMAGEN.
+
+interface ProveedorIa {
+  via: "openrouter" | "openai";
+  baseUrl: string;
+  apiKey: string;
+  modeloTexto: string;
+  modeloImagen: string;
+}
+
+function proveedorIa(): ProveedorIa {
+  const orKey = Deno.env.get("OPENROUTER_API_KEY");
+  if (orKey) {
+    return {
+      via: "openrouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: orKey,
+      modeloTexto: Deno.env.get("IA_MODELO_TEXTO") || "deepseek/deepseek-v4.1-flash",
+      modeloImagen: Deno.env.get("IA_MODELO_IMAGEN") || "google/gemini-3.1-flash-image",
+    };
+  }
+  return {
+    via: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    apiKey: Deno.env.get("OPENAI_API_KEY") || "",
+    modeloTexto: Deno.env.get("IA_MODELO_TEXTO") || "gpt-4o",
+    modeloImagen: Deno.env.get("IA_MODELO_IMAGEN") || "dall-e-3",
+  };
+}
+
+// Sube la imagen que devuelve el proveedor (b64) al bucket y devuelve su URL
+// publica: el resto del flujo (composicion de la portada) trabaja con URLs.
+async function subirImagenIa(bytes: Uint8Array, ext: string, contentType: string): Promise<string | null> {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) return null;
+
+  const supabase = createClient(supabaseUrl, serviceRoleKey);
+  const fileName = `ia-covers/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from("comunicados")
+    .upload(fileName, bytes, { contentType, upsert: false });
+
+  if (error) {
+    console.error("Storage upload error:", error.message);
+    return null;
+  }
+
+  const { data } = supabase.storage.from("comunicados").getPublicUrl(fileName);
+  return data?.publicUrl || null;
+}
+
+// base64 sin reventar la pila: `String.fromCharCode(...bytes)` lanza
+// "RangeError: Maximum call stack size exceeded" en cuanto la imagen pasa de
+// ~100 KB, y por eso la portada compuesta se quedaba sin titulo ni logo (el SVG
+// no se llegaba a armar y el flujo caia al fondo crudo). Se convierte por trozos.
+function bytesToBase64(bytes: Uint8Array): string {
+  let binario = "";
+  const TROZO = 0x8000;
+  for (let i = 0; i < bytes.length; i += TROZO) {
+    binario += String.fromCharCode(...bytes.subarray(i, i + TROZO));
+  }
+  return btoa(binario);
+}
+
 // --- Image Generation ---
 
-async function generateImage(apiKey: string, article: ArticleResult): Promise<string> {
+async function generateImage(ia: ProveedorIa, article: ArticleResult): Promise<string> {
   const scene = article.imagen_destacada_descripcion;
   const prompt = `Editorial cover photograph. ${scene}
 
@@ -423,14 +504,52 @@ Clean surfaces — absolutely zero text, zero letters, zero numbers, zero logos,
 Wide format, landscape orientation, 16:9 ratio.
 Style: premium, modern, trustworthy. NOT stock photo aesthetic.`;
 
-  const resp = await fetch("https://api.openai.com/v1/images/generations", {
+  // OpenRouter (API de imagenes): devuelve la imagen en base64; se sube a Storage
+  // y se sigue con la URL publica.
+  if (ia.via === "openrouter") {
+    const resp = await fetch(`${ia.baseUrl}/images/generations`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${ia.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: ia.modeloImagen,
+        prompt: prompt.substring(0, 4000),
+        aspect_ratio: "16:9",
+        output_format: "jpeg",
+        n: 1,
+      }),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`Imagen (${ia.modeloImagen}) error: ${resp.status} - ${errText.slice(0, 300)}`);
+    }
+
+    const data = await resp.json();
+    const b64 = data?.data?.[0]?.b64_json;
+    if (b64) {
+      // El formato real lo manda el proveedor: no todos respetan output_format.
+      const esPng = b64.startsWith("iVBOR");
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const url = await subirImagenIa(bytes, esPng ? "png" : "jpg", esPng ? "image/png" : "image/jpeg");
+      if (url) return url;
+    }
+    const urlDirecta = data?.data?.[0]?.url;
+    if (urlDirecta) return urlDirecta;
+    throw new Error("El generador de imagen no devolvio ni b64_json ni url.");
+  }
+
+  // OpenAI (DALL-E): comportamiento anterior.
+  const resp = await fetch(`${ia.baseUrl}/images/generations`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`,
+      "Authorization": `Bearer ${ia.apiKey}`,
     },
     body: JSON.stringify({
-      model: "dall-e-3",
+      model: ia.modeloImagen,
       prompt: prompt.substring(0, 4000),
       n: 1,
       size: "1792x1024",

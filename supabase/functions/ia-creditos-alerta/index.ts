@@ -2,36 +2,36 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Vigilante del saldo de OpenAI.
+// Vigilante del saldo de IA.
 //
 // Por qué existe: el 30-nov-2026 el modulo de Comunicados dejo de generar con IA
-// y el usuario solo veia "Error interno del servidor." porque la cuenta de
-// OpenAI se habia quedado SIN CREDITOS (`insufficient_quota`). 19 funciones
-// desplegadas dependen de la misma llave, asi que el fallo era de toda la capa
-// de IA y nadie se enteró hasta que alguien lo reportó a mano.
+// y el usuario solo veia "Error interno del servidor." porque la cuenta de OpenAI
+// se habia quedado SIN CREDITOS. 19 funciones desplegadas dependian de la misma
+// llave, asi que el fallo era de toda la capa de IA y nadie se entero hasta que
+// alguien lo reporto a mano.
 //
-// Corre por cron (una vez al dia) y avisa ANTES de que se acabe:
+// La IA corre ahora sobre la MISMA cuenta de OpenRouter que usa el agente de
+// Hermes, y ahi SI se puede leer el saldo: `GET /api/v1/key` devuelve
+// `limit_remaining`. Ese es el aviso anticipado de verdad, sin llaves extra.
 //
-//   1. PRUEBA REAL de la llave (una peticion minima a gpt-4o-mini, costo
-//      ~$0.00001). Detecta lo definitivo: saldo agotado (429
-//      `insufficient_quota` / `credit_balance_exhausted`) o llave invalida.
-//      Funciona con lo que YA existe: solo el secreto OPENAI_API_KEY.
+// Que vigila, en orden:
+//   1. El proveedor ACTIVO (OpenRouter si esta `OPENROUTER_API_KEY`, si no
+//      OpenAI): prueba minima real de la llave + lectura del saldo restante.
+//      Detecta saldo agotado, saldo bajo y llave invalida.
+//   2. Si el proveedor activo es OpenRouter, el estado de OpenAI se reporta solo
+//      como nota: ya no bloquea nada y no debe generar una alerta diaria.
 //
-//   2. GASTO DEL MES (opcional, mas fino) contra la Admin API de OpenAI. Da el
-//      aviso "saldo bajo" mientras todavia queda saldo. Necesita estos secretos,
-//      que se cargan cuando se quiera el aviso anticipado:
-//        OPENAI_ADMIN_KEY        llave de administracion de la organizacion (read-only)
-//        OPENAI_PRESUPUESTO_USD  presupuesto mensual (por omision 50)
-//        OPENAI_ALERTA_PCT       % de presupuesto consumido que dispara el aviso (20)
+// Corre por cron (una vez al dia). Avisa por notificacion in-app y por correo
+// (Resend), y NO repite el mismo aviso dentro de 24 h (`{"force": true}` lo
+// salta, para probarlo).
 //
-//   3. SALDO RESTANTE si el endpoint legacy de creditos lo permite (best effort).
-//
-// Avisa por notificacion in-app y por correo (Resend), y NO repite el mismo
-// aviso dentro de 24 h (`{"force": true}` lo salta, para probarlo).
-//
-// Secretos de destino (opcionales):
-//   IA_ALERTA_USUARIOS  ids de `usuarios` separados por coma (por omision, Christofer)
-//   IA_ALERTA_EMAILS    correos separados por coma (por omision, ccjimenez@jiro.com.mx)
+// Secretos:
+//   OPENROUTER_API_KEY      proveedor activo de la IA
+//   OPENAI_API_KEY          respaldo
+//   OPENROUTER_ALERTA_USD   umbral del aviso anticipado (por omision 5)
+//   IA_MODELO_TEXTO         modelo de la prueba minima (por omision el de Hermes)
+//   IA_ALERTA_USUARIOS      ids de `usuarios` separados por coma (por omision, Christofer)
+//   IA_ALERTA_EMAILS        correos separados por coma (por omision, ccjimenez@jiro.com.mx)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const corsHeaders = {
@@ -43,7 +43,6 @@ const corsHeaders = {
 const USUARIOS_POR_OMISION = ["5c22eb53-5090-49f7-9e36-7748baee5f2c"]; // Christofer Cruz Chousal
 const CORREOS_POR_OMISION = ["ccjimenez@jiro.com.mx"];
 const REMITENTE = "MOVI Digital <notificaciones@movi.digital>";
-const TIPO = "ia_saldo";
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
 
 // Las llaves de servidor aceptadas para la llamada del cron: las `sb_secret_…`
@@ -95,12 +94,143 @@ interface Hallazgo {
   datos: Record<string, unknown>;
 }
 
-// ── 1. Prueba real de la llave ───────────────────────────────────────────────
+const SIN_SALDO = /insufficient_quota|credit_balance_exhausted|no credits remaining|billing_hard_limit_reached|insufficient credits/i;
 
-async function probarLlave(apiKey: string): Promise<Hallazgo> {
+// Una peticion minima de verdad: es lo unico que distingue "la llave responde"
+// de "la llave existe". Cuesta ~$0.00001 y es el aviso definitivo.
+async function pruebaMinimaChat(baseUrl: string, apiKey: string, modelo: string): Promise<Response> {
+  return await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: modelo,
+      max_tokens: 1,
+      messages: [{ role: "user", content: "ping" }],
+    }),
+  });
+}
+
+// ── Proveedor activo: OpenRouter ─────────────────────────────────────────────
+
+async function probarOpenRouter(apiKey: string): Promise<Hallazgo> {
+  const datos: Record<string, unknown> = {};
+  const modelo = Deno.env.get("IA_MODELO_TEXTO") || "deepseek/deepseek-v4.1-flash";
+
+  // El saldo restante: lo que OpenAI no deja leer con una llave normal.
+  let restante: number | null = null;
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/key", {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    datos.saldoStatus = res.status;
+    if (res.status === 401) {
+      return {
+        nivel: "critico",
+        codigo: "ia_llave_invalida",
+        asunto: "La llave de OpenRouter ya no es valida",
+        detalle: "La llave OPENROUTER_API_KEY fue rechazada (401). Hay que reemplazarla en los secretos de Supabase.",
+        datos,
+      };
+    }
+    if (res.ok) {
+      const d = (await res.json())?.data ?? {};
+      restante = typeof d.limit_remaining === "number" ? d.limit_remaining : null;
+      datos.openrouter = {
+        limite_usd: d.limit,
+        restante_usd: restante,
+        usado_usd: d.usage,
+        reinicia: d.limit_reset,
+        reinicia_en: d.limits?.resets_at ?? null,
+      };
+    }
+  } catch (e) {
+    datos.saldoError = (e as Error).message;
+  }
+
+  try {
+    const res = await pruebaMinimaChat("https://openrouter.ai/api/v1", apiKey, modelo);
+    const texto = await res.text();
+    datos.chatStatus = res.status;
+
+    if (res.status === 401) {
+      return {
+        nivel: "critico",
+        codigo: "ia_llave_invalida",
+        asunto: "La llave de OpenRouter ya no es valida",
+        detalle: "OpenRouter rechazo la llave (401) al generar. Toda la IA de MOVI esta caida.",
+        datos: { ...datos, respuesta: texto.slice(0, 200) },
+      };
+    }
+    if (res.status === 402 || SIN_SALDO.test(texto)) {
+      return {
+        nivel: "critico",
+        codigo: "ia_saldo_agotado",
+        asunto: "URGENTE: la IA se quedo sin saldo (OpenRouter)",
+        detalle: "La cuenta de OpenRouter no tiene credito y TODA la capa de IA esta caida " +
+          "(comunicados, asistente, bienvenidas, indexado). Recarga en https://openrouter.ai/settings/credits .",
+        datos: { ...datos, respuesta: texto.slice(0, 300) },
+      };
+    }
+    if (res.status === 429) {
+      return {
+        nivel: "aviso",
+        codigo: "ia_rate_limit",
+        asunto: "La IA de OpenRouter esta limitando peticiones (rate limit)",
+        detalle: "OpenRouter respondio 429 por limite de tasa, no por saldo. Se resuelve solo; " +
+          "si persiste, revisar los limites de la cuenta.",
+        datos: { ...datos, respuesta: texto.slice(0, 300) },
+      };
+    }
+    if (!res.ok) {
+      return {
+        nivel: "aviso",
+        codigo: "ia_respuesta_inesperada",
+        asunto: `El proveedor de IA respondio ${res.status}`,
+        detalle: `Respuesta inesperada de OpenRouter al probar la llave: ${texto.slice(0, 300)}`,
+        datos,
+      };
+    }
+  } catch (e) {
+    return {
+      nivel: "aviso",
+      codigo: "ia_sin_respuesta",
+      asunto: "No se pudo verificar la IA de OpenRouter",
+      detalle: `La prueba de la llave no llego a responder: ${(e as Error).message}`,
+      datos,
+    };
+  }
+
+  // Aviso anticipado: queda poco saldo.
+  const umbral = Number(Deno.env.get("OPENROUTER_ALERTA_USD") || "5");
+  if (restante !== null && restante <= umbral) {
+    return {
+      nivel: "aviso",
+      codigo: "ia_saldo_bajo",
+      asunto: `Saldo de IA bajo: quedan ${restante.toFixed(2)} USD en OpenRouter`,
+      detalle: `La cuenta de OpenRouter tiene ${restante.toFixed(2)} USD disponibles (umbral de aviso: ${umbral} USD). ` +
+        "La IA funciona todavia, pero al llegar a 0 se cae toda la capa (comunicados, asistente, bienvenidas, indexado). " +
+        "Recarga en https://openrouter.ai/settings/credits .",
+      datos,
+    };
+  }
+
+  datos.pruebaOk = true;
+  return {
+    nivel: "ok",
+    codigo: "ia_ok",
+    asunto: "La IA de OpenRouter responde con normalidad",
+    detalle: restante === null
+      ? "La prueba minima de la llave respondio 200: el servicio esta operativo (saldo sin limite o no legible)."
+      : `La prueba minima respondio 200 y quedan ${restante.toFixed(2)} USD de saldo.`,
+    datos,
+  };
+}
+
+// ── Respaldo: OpenAI (solo decide si es el proveedor activo) ─────────────────
+
+async function probarOpenAI(apiKey: string): Promise<Hallazgo> {
   const datos: Record<string, unknown> = {};
 
-  // 401 = la llave no sirve para nada; se distingue de falta de saldo.
   try {
     const resModelos = await fetch("https://api.openai.com/v1/models", {
       headers: { Authorization: `Bearer ${apiKey}` },
@@ -119,35 +249,21 @@ async function probarLlave(apiKey: string): Promise<Hallazgo> {
     datos.modelosError = (e as Error).message;
   }
 
-  // La peticion minima es lo que de verdad dice si hay saldo.
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        max_tokens: 1,
-        messages: [{ role: "user", content: "ping" }],
-      }),
-    });
+    const res = await pruebaMinimaChat("https://api.openai.com/v1", apiKey, "gpt-4o-mini");
     const texto = await res.text();
     datos.chatStatus = res.status;
 
-    if (res.status === 429) {
-      const esSaldo = /insufficient_quota|credit_balance_exhausted|no credits remaining|billing_hard_limit_reached/i.test(texto);
+    if (res.status === 429 && SIN_SALDO.test(texto)) {
       return {
         nivel: "critico",
-        codigo: esSaldo ? "ia_saldo_agotado" : "ia_rate_limit",
-        asunto: esSaldo
-          ? "URGENTE: la IA se quedo sin saldo (OpenAI)"
-          : "La IA de OpenAI esta limitando peticiones (rate limit)",
-        detalle: esSaldo
-          ? "La cuenta de OpenAI no tiene creditos y TODA la capa de IA esta caida (comunicados, asistente, bienvenidas, indexado). Recarga en https://platform.openai.com/settings/organization/billing/ ."
-          : "OpenAI respondio 429 por limite de tasa, no por saldo. Se resuelve solo; si persiste, revisar el limite de la organizacion.",
+        codigo: "ia_saldo_agotado",
+        asunto: "URGENTE: la IA se quedo sin saldo (OpenAI)",
+        detalle: "La cuenta de OpenAI no tiene creditos y la capa de IA esta caida. " +
+          "Recarga en https://platform.openai.com/settings/organization/billing/ .",
         datos: { ...datos, respuesta: texto.slice(0, 300) },
       };
     }
-
     if (!res.ok) {
       return {
         nivel: "aviso",
@@ -177,52 +293,6 @@ async function probarLlave(apiKey: string): Promise<Hallazgo> {
   }
 }
 
-// ── 2. Gasto del mes + saldo restante (opcional) ─────────────────────────────
-
-async function saldoLegacy(apiKey: string): Promise<Record<string, unknown>> {
-  try {
-    const res = await fetch("https://api.openai.com/v1/dashboard/billing/credit_grants", {
-      headers: { Authorization: `Bearer ${apiKey}` },
-    });
-    if (!res.ok) return { status: res.status };
-    const d = await res.json() as Record<string, unknown>;
-    return {
-      status: res.status,
-      total_granted: d.total_granted,
-      total_used: d.total_used,
-      total_available: d.total_available,
-    };
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-}
-
-async function gastoDelMes(adminKey: string): Promise<{ usd: number; dias: number } | { error: string }> {
-  const ahora = new Date();
-  const inicio = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1));
-  const url = "https://api.openai.com/v1/organization/costs" +
-    `?start_time=${Math.floor(inicio.getTime() / 1000)}` +
-    `&end_time=${Math.floor(ahora.getTime() / 1000)}` +
-    "&bucket_width=1d&limit=31";
-  try {
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${adminKey}` } });
-    const texto = await res.text();
-    if (!res.ok) return { error: `costs ${res.status}: ${texto.slice(0, 200)}` };
-    const d = JSON.parse(texto) as { data?: Array<{ results?: Array<{ amount?: { value?: number } }> }> };
-    let usd = 0;
-    let dias = 0;
-    for (const bucket of d.data ?? []) {
-      for (const fila of bucket.results ?? []) {
-        usd += Number(fila.amount?.value ?? 0);
-        dias++;
-      }
-    }
-    return { usd: Math.round(usd * 10000) / 10000, dias };
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-}
-
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 Deno.serve(async (req: Request) => {
@@ -239,51 +309,32 @@ Deno.serve(async (req: Request) => {
     return json({ error: "No autorizado", pista: { esLlaveDeServidor: isServerKeyRequest(req) } }, 401);
   }
 
-  const apiKey = Deno.env.get("OPENAI_API_KEY");
-  if (!apiKey) {
-    return json({ error: "OPENAI_API_KEY no esta configurada en el proyecto." }, 500);
+  const orKey = Deno.env.get("OPENROUTER_API_KEY");
+  const openaiKey = Deno.env.get("OPENAI_API_KEY");
+  const viaActiva = orKey ? "openrouter" : "openai";
+
+  if (!orKey && !openaiKey) {
+    return json({ error: "No hay llave de IA configurada (OPENROUTER_API_KEY ni OPENAI_API_KEY)." }, 500);
   }
 
   const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
   const force = body?.force === true;
 
   try {
-    const hallazgo = await probarLlave(apiKey);
-    const extras: Record<string, unknown> = {
-      creditosLegacy: await saldoLegacy(apiKey),
-    };
+    const hallazgo = viaActiva === "openrouter"
+      ? await probarOpenRouter(orKey!)
+      : await probarOpenAI(openaiKey!);
 
-    // Gasto del mes: convierte "sigue vivo" en "le queda poco".
-    let nivel = hallazgo.nivel;
-    let codigo = hallazgo.codigo;
-    let asunto = hallazgo.asunto;
-    let detalle = hallazgo.detalle;
+    const datos: Record<string, unknown> = { ...hallazgo.datos, proveedorActivo: viaActiva };
 
-    const adminKey = Deno.env.get("OPENAI_ADMIN_KEY");
-    if (adminKey) {
-      const gasto = await gastoDelMes(adminKey);
-      extras.gastoMes = gasto;
-      if ("usd" in gasto) {
-        const presupuesto = Number(Deno.env.get("OPENAI_PRESUPUESTO_USD") || "50");
-        const alertaPct = Number(Deno.env.get("OPENAI_ALERTA_PCT") || "20");
-        const consumidoPct = presupuesto > 0 ? Math.round((gasto.usd / presupuesto) * 1000) / 10 : 0;
-        const restantePct = Math.max(0, Math.round((100 - consumidoPct) * 10) / 10);
-        extras.presupuesto = { usd: presupuesto, alertaPct, consumidoPct, restantePct };
-
-        if (nivel === "ok" && restantePct <= alertaPct) {
-          nivel = "aviso";
-          codigo = "ia_saldo_bajo";
-          asunto = `Saldo de IA bajo: queda ~${restantePct}% del presupuesto del mes`;
-          detalle = `Se han consumido ${gasto.usd} USD de ${presupuesto} USD presupuestados este mes ` +
-            `(${consumidoPct}%). Al llegar a 0 se cae toda la capa de IA (comunicados, asistente, bienvenidas, indexado). ` +
-            "Recarga en https://platform.openai.com/settings/organization/billing/ .";
-        }
-      }
-    } else {
-      extras.avisoAdmin = "Sin el secreto OPENAI_ADMIN_KEY solo se puede avisar cuando el saldo YA se agoto, no antes.";
+    // Con OpenRouter activo el estado de OpenAI es informativo: ya no bloquea
+    // nada y avisar de el cada dia seria ruido.
+    if (viaActiva === "openrouter" && openaiKey) {
+      const nota = await probarOpenAI(openaiKey);
+      datos.openaiRespaldo = { nivel: nota.nivel, codigo: nota.codigo, detalle: nota.detalle };
     }
 
-    const datos = { ...hallazgo.datos, ...extras };
+    const { nivel, codigo, asunto, detalle } = hallazgo;
 
     // Nada que avisar: se responde y no se toca la base.
     if (nivel === "ok") {
@@ -326,14 +377,14 @@ Deno.serve(async (req: Request) => {
       metadata: datos,
     }));
 
-    let inApp = { ok: false, detalle: "sin destinatarios" as string };
+    let inApp = { ok: false, detalle: "sin destinatarios" };
     if (filas.length > 0) {
       const { error } = await supabase.from("notificaciones").insert(filas);
       inApp = error ? { ok: false, detalle: error.message } : { ok: true, detalle: `${filas.length} aviso(s)` };
     }
 
     // Correo (Resend).
-    let correo = { ok: false, detalle: "sin destinatarios" as string };
+    let correo = { ok: false, detalle: "sin destinatarios" };
     const resendKey = Deno.env.get("RESEND_API_KEY");
     if (correosDestino.length > 0 && resendKey) {
       try {
@@ -347,7 +398,7 @@ Deno.serve(async (req: Request) => {
             html: `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;line-height:1.6">
               <h2 style="margin:0 0 8px">${escapeHtml(asunto)}</h2>
               <p style="margin:0 0 16px">${escapeHtml(detalle)}</p>
-              <p style="margin:0 0 16px">Este aviso lo manda el vigilante de saldo de IA (funcion <code>ia-creditos-alerta</code>) al detectar que la generacion con IA puede dejar de funcionar.</p>
+              <p style="margin:0 0 16px">Aviso del vigilante de saldo de IA (funcion <code>ia-creditos-alerta</code>).</p>
               <pre style="background:#f4f4f5;padding:12px;border-radius:6px;white-space:pre-wrap">${escapeHtml(JSON.stringify(datos, null, 2))}</pre>
             </div>`,
           }),
