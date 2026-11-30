@@ -200,7 +200,7 @@ class SessionManager {
           } catch (err) {
             console.log(`[${userId}] grupos sin nombre: ${err.message}`);
           }
-        }, 5000);
+        }, 5000).unref?.();
 
         // El chat puede venir sólo con lid (identificador interno, no marcable).
         // Se intenta resolver el teléfono real con el mapeo de Baileys y, si no,
@@ -251,7 +251,7 @@ class SessionManager {
           } catch (err) {
             console.log(`[${userId}] no se pudo resolver teléfonos: ${err.message}`);
           }
-        }, 12000);
+        }, 12000).unref?.();
       }
 
       if (connection === 'close') {

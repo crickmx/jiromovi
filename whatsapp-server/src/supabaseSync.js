@@ -93,6 +93,35 @@ class SupabaseSync {
     }
   }
 
+  /**
+   * Identificadores de usuario con credenciales respaldadas. En el arranque
+   * sirven para reenganchar las sesiones vinculadas: Railway no conserva el
+   * disco, así que sin esto cada reinicio del contenedor deja WhatsApp muerto
+   * hasta que alguien entra a la pantalla y pulsa Conectar.
+   */
+  async sesionesRespaldadas() {
+    if (!this.enabled) return [];
+    try {
+      const { data: lista, error } = await this.supabase.storage
+        .from(this.bucketCredenciales)
+        .list('', { limit: 1000 });
+      if (error || !lista) return [];
+      // En la raíz cada carpeta llega como una entrada sin metadata; algunas
+      // versiones de la API devuelven directamente los archivos.
+      const ids = new Set();
+      for (const item of lista) {
+        const nombre = item.name || '';
+        const corte = nombre.indexOf('/');
+        if (corte > 0) ids.add(nombre.slice(0, corte));
+        else if (!item.metadata && nombre) ids.add(nombre);
+      }
+      return [...ids];
+    } catch (err) {
+      console.log(`[Creds] no se pudo listar los respaldos: ${err.message}`);
+      return [];
+    }
+  }
+
   // ─── Session Management ───────────────────────────────────────
 
   async updateSessionStatus(userId, status, extra = {}) {

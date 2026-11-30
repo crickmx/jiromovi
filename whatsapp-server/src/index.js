@@ -100,7 +100,7 @@ app.get('/health', (req, res) => {
     storage: credencialesEnDisco(),
     // Marca de despliegue: si no aparece en /health, Railway sigue con la
     // versión anterior y los cambios del servidor no están corriendo.
-    build: '2026-11-30-vigilante-socket',
+    build: '2026-11-30-vigilante-y-arranque',
   });
 });
 
@@ -282,4 +282,26 @@ for (const senal of ['SIGTERM', 'SIGINT']) {
 app.listen(PORT, () => {
   console.log(`MOVI WhatsApp Server running on port ${PORT}`);
   console.log(`Sessions directory: ./sessions`);
+
+  // Reengancha las sesiones vinculadas al arrancar. El contenedor no conserva
+  // el disco: las credenciales viven en el bucket, y sin este paso un reinicio
+  // de Railway dejaba WhatsApp muerto hasta que alguien pulsara Conectar.
+  setTimeout(async () => {
+    try {
+      const ids = await supabaseSync.sesionesRespaldadas();
+      console.log(`[Arranque] sesiones con credenciales respaldadas: ${ids.length}`);
+      for (const userId of ids) {
+        const actual = sessionManager.getSession(userId);
+        if (actual && actual.status === 'connected') continue;
+        try {
+          const r = await sessionManager.connect(userId, supabaseSync);
+          console.log(`[Arranque] ${userId}: ${r.status}`);
+        } catch (err) {
+          console.error(`[Arranque] ${userId}: ${err.message}`);
+        }
+      }
+    } catch (err) {
+      console.error(`[Arranque] error: ${err.message}`);
+    }
+  }, 3000);
 });
