@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -343,12 +344,12 @@ Deno.serve(async (req: Request) => {
     const fuentes: Fuente[] = [];
 
     try {
-      const openaiKeyForRag = Deno.env.get("OPENAI_API_KEY");
+      const openaiKeyForRag = iaKey();
       if (openaiKeyForRag) {
-        const embRes = await fetch("https://api.openai.com/v1/embeddings", {
+        const embRes = await fetch(`${iaBaseUrl()}/embeddings`, {
           method: "POST",
           headers: { "Authorization": `Bearer ${openaiKeyForRag}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: "text-embedding-3-small", input: pregunta }),
+          body: JSON.stringify({ model: iaModeloEmbeddings(), input: pregunta }),
         });
         if (embRes.ok) {
           const embData = await embRes.json();
@@ -394,7 +395,7 @@ Deno.serve(async (req: Request) => {
       // RAG optional
     }
 
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    const openaiKey = iaKey();
     if (!openaiKey) {
       fuentes.push({ tipo: "ia", descripcion: "Respuesta generada sin modelo de IA", confianza: "baja" });
       const fallback = buildFallback(pregunta, chavaUser.nombre_completo);
@@ -429,14 +430,14 @@ Deno.serve(async (req: Request) => {
       { role: "user", content: pregunta },
     ];
 
-    const aiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+    const aiRes = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${openaiKey}`,
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: iaModeloTexto(),
         messages: openaiMessages,
         max_tokens: 1000,
         temperature: 0.35,
@@ -496,7 +497,7 @@ Deno.serve(async (req: Request) => {
       respuesta,
       fuentes,
       confianza_general,
-      modelo: "gpt-4o-mini",
+      modelo: iaModeloTexto(),
       tokens_entrada,
       tokens_salida,
       tiempo_ms: Date.now() - startTime,
@@ -536,14 +537,14 @@ async function classifyAndLog(
       .replace("{{pregunta}}", ctx.pregunta.substring(0, 500))
       .replace("{{respuesta}}", ctx.respuesta.substring(0, 600));
 
-    const classRes = await fetch("https://api.openai.com/v1/chat/completions", {
+    const classRes = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${openaiKey}`,
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: iaModeloTexto(),
         messages: [
           { role: "system", content: "Eres un clasificador de intents. Responde SOLO con JSON válido, sin markdown." },
           { role: "user", content: classPrompt },

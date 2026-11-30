@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -181,13 +182,13 @@ Deno.serve(async (req: Request) => {
     let ragContext = "";
     let ragDocs: { titulo?: string; fuente?: string }[] = [];
     try {
-      const openaiKey = Deno.env.get("OPENAI_API_KEY");
+      const openaiKey = iaKey();
       if (openaiKey) {
         // Use vector search with embeddings
-        const embRes = await fetch("https://api.openai.com/v1/embeddings", {
+        const embRes = await fetch(`${iaBaseUrl()}/embeddings`, {
           method: "POST",
           headers: { "Authorization": `Bearer ${openaiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: "text-embedding-3-small", input: pregunta }),
+          body: JSON.stringify({ model: iaModeloEmbeddings(), input: pregunta }),
         });
         if (embRes.ok) {
           const embData = await embRes.json();
@@ -311,7 +312,7 @@ REGLAS IMPORTANTES:
 
     const mensajesHistorial = (historial || []).reverse();
 
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    const openaiKey = iaKey();
     if (!openaiKey) {
       const fallback = buildFallbackResponse(pregunta, customer.full_name, polizas, cobranza, agente, agenteNombre, oficina);
       // For fallback, mark as IA inference with low confidence
@@ -340,14 +341,14 @@ REGLAS IMPORTANTES:
       { role: "user", content: pregunta },
     ];
 
-    const aiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+    const aiRes = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Authorization": `Bearer ${openaiKey}`,
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: iaModeloTexto(),
         messages: openaiMessages,
         max_tokens: 800,
         temperature: 0.4,
@@ -407,7 +408,7 @@ REGLAS IMPORTANTES:
       respuesta,
       fuentes,
       confianza_general,
-      modelo: "gpt-4o-mini",
+      modelo: iaModeloTexto(),
       tokens_entrada,
       tokens_salida,
       tiempo_ms: Date.now() - startTime,

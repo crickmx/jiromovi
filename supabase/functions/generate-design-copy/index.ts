@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -28,11 +29,11 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    const openaiKey = iaKey();
 
     if (!openaiKey) {
       return new Response(
-        JSON.stringify({ error: "OPENAI_API_KEY not configured" }),
+        JSON.stringify({ error: "No hay llave de IA configurada (OPENROUTER_API_KEY ni OPENAI_API_KEY)" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -178,14 +179,14 @@ INSTRUCCIONES ADICIONALES:
 - Si es Danos, habla de proteccion patrimonial
 - Genera exactamente 5 hashtags relevantes`;
 
-    const completionResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+    const completionResponse = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${openaiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: iaModeloTexto(),
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -253,7 +254,7 @@ INSTRUCCIONES ADICIONALES:
         ai_copy_version: newVersion,
         ai_copy_editado_manual: false,
         ai_copy_original: aiCopy,
-        ai_copy_modelo: "gpt-4o-mini",
+        ai_copy_modelo: iaModeloTexto(),
         ai_copy_metadata: {
           tokens_usados: tokensUsed,
           brand_context: brandContext,
