@@ -30,6 +30,15 @@ if (API_KEY === ADMIN_API_KEY) {
 const sessionManager = new SessionManager();
 const supabaseSync = new SupabaseSync();
 
+// Latido: cada minuto comprueba que las sesiones que dicen 'connected' tengan
+// el socket realmente abierto. Sin esto, una caída que no dispara
+// `connection.update` deja WhatsApp mudo y la pantalla diciendo "conectado".
+setInterval(() => {
+  sessionManager.vigilarSesiones(supabaseSync).catch((err) => {
+    console.error('[Vigilante] error:', err.message);
+  });
+}, 60 * 1000);
+
 const limiterOptions = {
   standardHeaders: 'draft-7',
   legacyHeaders: false,
@@ -91,7 +100,7 @@ app.get('/health', (req, res) => {
     storage: credencialesEnDisco(),
     // Marca de despliegue: si no aparece en /health, Railway sigue con la
     // versión anterior y los cambios del servidor no están corriendo.
-    build: '2026-11-25-creds-en-storage',
+    build: '2026-11-30-vigilante-socket',
   });
 });
 

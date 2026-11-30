@@ -12,6 +12,22 @@ if (!fs.existsSync(SESSIONS_DIR)) {
 
 const logger = pino({ level: 'warn' });
 
+/**
+ * ¿El socket está realmente abierto? El estado `status` es una bandera que se
+ * queda pegada en 'connected' cuando la conexión se cae, así que no sirve para
+ * decidir si hay que reconectar. La verdad está en el WebSocket.
+ */
+function socketVivo(session) {
+  const ws = session && session.sock && session.sock.ws;
+  if (!ws) return false;
+  try {
+    if (typeof ws.isOpen === 'boolean') return ws.isOpen;
+    return ws.readyState === 1; // WebSocket.OPEN
+  } catch {
+    return false;
+  }
+}
+
 class SessionManager {
   constructor() {
     this.sessions = new Map();
@@ -27,6 +43,27 @@ class SessionManager {
       if (s.status === 'connected') count++;
     }
     return count;
+  }
+
+  /**
+   * Latido: si una sesión dice 'connected' pero su socket ya está cerrado, se
+   * reconstruye. Es la red de seguridad contra el caso en que el evento
+   * `connection.update` de la caída no llega (dura 5 días con WhatsApp muerto y
+   * la pantalla diciendo "conectado", como pasó el 25-nov-2026).
+   */
+  async vigilarSesiones(supabaseSync) {
+    for (const [userId, session] of this.sessions.entries()) {
+      if (session.status !== 'connected') continue;
+      if (socketVivo(session)) continue;
+      console.log(`[${userId}] Vigilante: 'connected' sin socket abierto, reenganchando`);
+      await supabaseSync.logAudit(userId, 'vigilante_reconecta', {}).catch(() => {});
+      if (session.reconnectTimer) continue; // ya hay un reintento en camino
+      try {
+        await this.connect(userId, supabaseSync);
+      } catch (err) {
+        console.error(`[${userId}] Vigilante: ${err.message}`);
+      }
+    }
   }
 
   getAllSessions() {
@@ -56,7 +93,12 @@ class SessionManager {
 
   async connect(userId, supabaseSync) {
     const existing = this.sessions.get(userId);
-    if (existing?.status === 'connected' && existing.sock) {
+    // Sólo se considera "ya conectada" si el socket sigue ABIERTO. Con la
+    // bandera sola, una conexión muerta deja la sesión zombi: status
+    // 'connected', sin socket, y ningún reintento la reengancha porque
+    // connect() contesta already_connected (el cron tampoco la ve: filtra por
+    // 'disconnected'/'error').
+    if (existing?.status === 'connected' && socketVivo(existing)) {
       return { status: 'already_connected', connected: true };
     }
 
@@ -121,6 +163,7 @@ class SessionManager {
 
       if (connection === 'open') {
         sessionData.status = 'connected';
+        sessionData.intentos = 0;
         sessionData.qrCode = null;
         sessionData.qrBase64 = null;
         sessionData.connectedAt = new Date().toISOString();
@@ -215,10 +258,36 @@ class SessionManager {
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
 
+        // Suelta el socket SIEMPRE antes de reintentar. Si se deja puesto, la
+        // bandera 'connected' sobrevive a la caída y la sesión se queda zombi
+        // (WhatsApp deja de sincronizar y en la pantalla sigue diciendo
+        // "conectado").
+        try { sessionData.sock?.end?.(); } catch {}
+        sessionData.sock = null;
+        sessionData.status = 'disconnected';
+        sessionData.connectedAt = null;
+        sessionData.qrCode = null;
+        sessionData.qrBase64 = null;
+        await supabaseSync.updateSessionStatus(userId, 'disconnected').catch(() => {});
+
         if (shouldReconnect) {
-          console.log(`[${userId}] Reconnecting... (code ${statusCode})`);
-          await supabaseSync.logAudit(userId, 'reconnect', { reason: statusCode });
-          setTimeout(() => this.connect(userId, supabaseSync), 3000);
+          sessionData.intentos = (sessionData.intentos || 0) + 1;
+          if (sessionData.intentos > 20) {
+            // Se rinde y deja el relevo al cron de reconexión (cada 5 min,
+            // sólo toca estados 'disconnected'/'error'): insistir cada 3 s
+            // llenaba el audit log sin arreglar nada.
+            await supabaseSync.updateSessionStatus(userId, 'error').catch(() => {});
+            console.log(`[${userId}] Reintentos agotados (code ${statusCode}); lo retoma el cron`);
+            return;
+          }
+          const espera = Math.min(3000 * sessionData.intentos, 60000);
+          console.log(`[${userId}] Reconnecting... (code ${statusCode}, intento ${sessionData.intentos}, en ${espera / 1000}s)`);
+          await supabaseSync.logAudit(userId, 'reconnect', { reason: statusCode, intento: sessionData.intentos });
+          if (sessionData.reconnectTimer) clearTimeout(sessionData.reconnectTimer);
+          sessionData.reconnectTimer = setTimeout(() => {
+            sessionData.reconnectTimer = null;
+            this.connect(userId, supabaseSync);
+          }, espera);
         } else {
           sessionData.status = 'disconnected';
           sessionData.qrCode = null;
