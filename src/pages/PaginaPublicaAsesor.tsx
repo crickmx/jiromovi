@@ -152,6 +152,16 @@ declare global {
   }
 }
 
+/* Site key de reCAPTCHA v3 — es pública (viaja en el HTML de cualquier sitio),
+   no secreta. Se deja un valor fijo como respaldo A PROPÓSITO: un build sin la
+   variable de entorno compilaba el guard `if (!siteKey) throw` como un throw
+   fijo, borraba la llamada al backend por tree-shaking y dejaba el formulario
+   de contacto muerto en TODAS las páginas sin avisar. */
+const RECAPTCHA_SITE_KEY: string =
+  (import.meta.env.VITE_RECAPTCHA_SITE_KEY as string) ||
+  (import.meta.env.VITE_RECAPTCHA_SITE_KEY_MOVI as string) ||
+  '6Ldf1jssAAAAAAzGfo0IIm8JJxNaIpLVDPSqHuIN';
+
 const ITEMS_PER_PAGE = 12;
 
 const NAV_ITEMS = [
@@ -276,15 +286,12 @@ export default function PaginaPublicaAsesor() {
   useEffect(() => { setVisibleCount(ITEMS_PER_PAGE); }, [activeCategory, searchQuery]);
 
   useEffect(() => {
-    const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY || import.meta.env.VITE_RECAPTCHA_SITE_KEY_MOVI;
-    if (!siteKey) return;
-
     const scriptId = 'recaptcha-v3-script';
     if (document.getElementById(scriptId)) return;
 
     const script = document.createElement('script');
     script.id = scriptId;
-    script.src = `https://www.google.com/recaptcha/api.js?render=${siteKey}`;
+    script.src = `https://www.google.com/recaptcha/api.js?render=${RECAPTCHA_SITE_KEY}`;
     script.async = true;
     script.defer = true;
     document.head.appendChild(script);
@@ -324,13 +331,20 @@ export default function PaginaPublicaAsesor() {
     setIsSubmitting(true);
     setSubmitStatus('idle');
     try {
-      const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY || import.meta.env.VITE_RECAPTCHA_SITE_KEY_MOVI;
-      if (!siteKey) throw new Error('reCAPTCHA no configurado');
-      const recaptchaToken = await window.grecaptcha.execute(siteKey, { action: 'submit_lead' });
+      if (!window.grecaptcha) throw new Error('reCAPTCHA no cargó; recarga la página e intenta de nuevo');
+      const recaptchaToken = await window.grecaptcha.execute(RECAPTCHA_SITE_KEY, { action: 'submit_lead' });
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://qhwvuuyjhcennqccgvse.supabase.co';
+      // El gateway de funciones de este proyecto exige autenticación
+      // (submit-web-lead tiene verify_jwt=true): sin apikey/Authorization
+      // contesta 401 y el prospecto nunca llega.
+      const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
       const response = await fetch(`${supabaseUrl}/functions/v1/submit-web-lead`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
         body: JSON.stringify({ slug, nombre: formData.nombre, celular: formData.celular, email: formData.email, seguro_interes: formData.seguro_interes, recaptchaToken }),
       });
       const responseData = await response.json();
