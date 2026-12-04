@@ -10,6 +10,7 @@ import {
   PackageCheck,
   FileSearch,
   Wrench,
+  Fingerprint,
   ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -128,6 +129,17 @@ const HERRAMIENTAS_MODULES: ModuleCardConfig[] = [
     iconColor: 'text-neutral-700 dark:text-neutral-300',
     borderHover: 'hover:border-neutral-400/60 dark:hover:border-neutral-500/50',
     shadowHover: 'hover:shadow-[0_12px_32px_-8px_rgba(100,116,139,0.25)]',
+  },
+  {
+    path: '/asistencia',
+    label: 'Control de Asistencia',
+    description: 'Registro de entrada y salida, horarios, modalidad y ubicación por empleado.',
+    icon: Fingerprint,
+    gradient: 'from-indigo-600 via-blue-600 to-sky-500',
+    bgLight: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/40',
+    iconColor: 'text-indigo-600 dark:text-indigo-400',
+    borderHover: 'hover:border-indigo-400/60 dark:hover:border-indigo-500/50',
+    shadowHover: 'hover:shadow-[0_12px_32px_-8px_rgba(99,102,241,0.25)]',
   },
 ];
 

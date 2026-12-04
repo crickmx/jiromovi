@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Loader as Loader2, Save, Fingerprint } from 'lucide-react';
+import { Loader as Loader2, Save, Fingerprint, Clock } from 'lucide-react';
 import {
   getCatalogos, getPerfilDe, guardarPerfil,
-  type AsistRazonSocial, type AsistSede, type AsistHorario, type Modalidad,
+  type AsistRazonSocial, type AsistOficina, type AsistJornadaConfig, type Modalidad,
 } from '@/lib/asistencia';
 
 interface Props {
@@ -20,16 +20,16 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [razones, setRazones] = useState<AsistRazonSocial[]>([]);
-  const [sedes, setSedes] = useState<AsistSede[]>([]);
-  const [horarios, setHorarios] = useState<AsistHorario[]>([]);
+  const [oficinas, setOficinas] = useState<AsistOficina[]>([]);
+  const [jornada, setJornada] = useState<AsistJornadaConfig | null>(null);
 
   const [activo, setActivo] = useState(false);
   const [razonSocialId, setRazonSocialId] = useState<string>('');
   const [modalidad, setModalidad] = useState<Modalidad>('fijo');
   const [sedeId, setSedeId] = useState<string>('');
-  const [horarioId, setHorarioId] = useState<string>('');
   const [whatsapp, setWhatsapp] = useState('');
   const [requiereUbicacion, setRequiereUbicacion] = useState(true);
+  const [radio, setRadio] = useState('150');
   const [notas, setNotas] = useState('');
 
   useEffect(() => {
@@ -37,15 +37,15 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
     (async () => {
       const [cat, perfil] = await Promise.all([getCatalogos(), getPerfilDe(usuarioId)]);
       if (!vivo) return;
-      setRazones(cat.razones); setSedes(cat.sedes); setHorarios(cat.horarios);
+      setRazones(cat.razones); setOficinas(cat.oficinas); setJornada(cat.jornada);
       if (perfil) {
         setActivo(perfil.activo);
         setRazonSocialId(perfil.razon_social_id ?? '');
         setModalidad(perfil.modalidad);
         setSedeId(perfil.sede_id ?? '');
-        setHorarioId(perfil.horario_id ?? '');
         setWhatsapp(perfil.whatsapp_numero ?? '');
         setRequiereUbicacion(perfil.requiere_ubicacion);
+        setRadio(String(perfil.radio_m ?? 150));
         setNotas(perfil.notas ?? '');
       }
       setLoading(false);
@@ -60,8 +60,9 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
       usuario_id: usuarioId, activo,
       razon_social_id: razonSocialId || null, modalidad,
       sede_id: modalidad === 'remoto' ? null : (sedeId || null),
-      horario_id: horarioId || null, whatsapp_numero: whatsapp || null,
+      whatsapp_numero: whatsapp || null,
       requiere_ubicacion: modalidad === 'remoto' ? false : requiereUbicacion,
+      radio_m: Number(radio) || 150,
       notas: notas || null,
     });
     setSaving(false);
@@ -118,21 +119,36 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
             </select>
           </div>
           <div>
-            <label className={labelCls}>Horario</label>
-            <select className={inputCls} value={horarioId} onChange={e => setHorarioId(e.target.value)}>
-              <option value="">— Sin horario —</option>
-              {horarios.filter(h => h.activo).map(h => <option key={h.id} value={h.id}>{h.nombre} ({h.hora_entrada.slice(0, 5)}–{h.hora_salida.slice(0, 5)})</option>)}
-            </select>
+            <label className={labelCls}>Jornada laboral</label>
+            <div className={`${inputCls} flex items-center gap-2 text-neutral-600 dark:text-white/70`}>
+              <Clock className="w-4 h-4 text-accent" />
+              {jornada
+                ? `${jornada.hora_inicio.slice(0, 5)}–${jornada.hora_fin.slice(0, 5)} · ${jornada.horas_productivas_dia} h`
+                : 'Sin configurar'}
+            </div>
+            <p className="mt-1 text-xs text-neutral-500 dark:text-white/55">
+              Se toma de <a href="/admin/config-jornada" className="text-accent underline">Jornada Laboral</a> y los días no hábiles de <a href="/admin/dias-no-habiles" className="text-accent underline">Días No Hábiles</a>.
+            </p>
           </div>
         </div>
 
         {modalidad !== 'remoto' && (
-          <div>
-            <label className={labelCls}>Sede principal</label>
-            <select className={inputCls} value={sedeId} onChange={e => setSedeId(e.target.value)}>
-              <option value="">— Sin sede —</option>
-              {sedes.filter(s => s.activa).map(s => <option key={s.id} value={s.id}>{s.nombre} (radio {s.radio_m} m)</option>)}
-            </select>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="md:col-span-2">
+              <label className={labelCls}>Sede (oficina)</label>
+              <select className={inputCls} value={sedeId} onChange={e => setSedeId(e.target.value)}>
+                <option value="">— Sin sede —</option>
+                {oficinas.map(o => (
+                  <option key={o.id} value={o.id}>
+                    {o.nombre}{o.ubicacion_lat == null ? ' · sin ubicación' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Radio (m)</label>
+              <input className={inputCls} type="number" min={20} value={radio} onChange={e => setRadio(e.target.value)} />
+            </div>
           </div>
         )}
 

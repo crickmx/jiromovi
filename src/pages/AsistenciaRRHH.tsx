@@ -8,9 +8,10 @@ import {
   listEmpleadosAsist, listIncidencias, resolverIncidencia, listJornadasRecientes,
   getCatalogos, horaMexico, fechaLargaMexico, modalidadLabel,
   type EmpleadoAsist, type AsistIncidencia, type AsistJornada, type AsistRazonSocial,
-  type AsistSede, type AsistHorario,
+  type AsistOficina, type AsistJornadaConfig,
 } from '@/lib/asistencia';
 import { supabase } from '@/lib/supabase';
+import { Link } from 'react-router-dom';
 import PerfilAsistenciaTab from '@/components/asistencia/PerfilAsistenciaTab';
 
 type Tab = 'empleados' | 'catalogos' | 'incidencias' | 'jornadas';
@@ -142,24 +143,22 @@ function TabEmpleados() {
 function TabCatalogos() {
   const [loading, setLoading] = useState(true);
   const [razones, setRazones] = useState<AsistRazonSocial[]>([]);
-  const [sedes, setSedes] = useState<AsistSede[]>([]);
-  const [horarios, setHorarios] = useState<AsistHorario[]>([]);
+  const [oficinas, setOficinas] = useState<AsistOficina[]>([]);
+  const [jornada, setJornada] = useState<AsistJornadaConfig | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   // forms
   const [rsNombre, setRsNombre] = useState(''); const [rsRfc, setRsRfc] = useState('');
-  const [sedeNombre, setSedeNombre] = useState(''); const [sedeLat, setSedeLat] = useState(''); const [sedeLng, setSedeLng] = useState(''); const [sedeRadio, setSedeRadio] = useState('150');
-  const [horNombre, setHorNombre] = useState(''); const [horEnt, setHorEnt] = useState('09:00'); const [horSal, setHorSal] = useState('18:00');
 
   const cargar = useCallback(async () => {
     const cat = await getCatalogos();
-    setRazones(cat.razones); setSedes(cat.sedes); setHorarios(cat.horarios);
+    setRazones(cat.razones); setOficinas(cat.oficinas); setJornada(cat.jornada);
     setLoading(false);
   }, []);
   useEffect(() => {
     (async () => {
       const cat = await getCatalogos();
-      setRazones(cat.razones); setSedes(cat.sedes); setHorarios(cat.horarios);
+      setRazones(cat.razones); setOficinas(cat.oficinas); setJornada(cat.jornada);
       setLoading(false);
     })();
   }, []);
@@ -171,24 +170,6 @@ function TabCatalogos() {
     const { error } = await supabase.from('asist_razones_sociales').insert({ nombre: rsNombre.trim(), rfc: rsRfc.trim() || null });
     if (error) { setErr(error.message); return; }
     setRsNombre(''); setRsRfc(''); setErr(null); cargar();
-  };
-  const addSede = async () => {
-    if (!sedeNombre.trim()) return;
-    const { error } = await supabase.from('asist_sedes').insert({
-      nombre: sedeNombre.trim(), lat: sedeLat ? Number(sedeLat) : null, lng: sedeLng ? Number(sedeLng) : null, radio_m: Number(sedeRadio) || 150,
-    });
-    if (error) { setErr(error.message); return; }
-    setSedeNombre(''); setSedeLat(''); setSedeLng(''); setSedeRadio('150'); setErr(null); cargar();
-  };
-  const addHorario = async () => {
-    if (!horNombre.trim()) return;
-    const { error } = await supabase.from('asist_horarios').insert({ nombre: horNombre.trim(), hora_entrada: horEnt, hora_salida: horSal });
-    if (error) { setErr(error.message); return; }
-    setHorNombre(''); setHorEnt('09:00'); setHorSal('18:00'); setErr(null); cargar();
-  };
-  const capturarUbicacion = () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(p => { setSedeLat(String(p.coords.latitude.toFixed(6))); setSedeLng(String(p.coords.longitude.toFixed(6))); });
   };
 
   if (loading) return <div className="flex items-center gap-2 text-neutral-500 dark:text-white/60 py-8"><Loader2 className="w-4 h-4 animate-spin" /> Cargando…</div>;
@@ -217,51 +198,36 @@ function TabCatalogos() {
         </div>
       </div>
 
-      {/* Sedes */}
+      {/* Sedes — son las oficinas existentes, se administran en /oficinas */}
       <div className={card}>
-        <h3 className="font-semibold text-neutral-900 dark:text-white flex items-center gap-2"><MapPin className="w-4 h-4" /> Sedes</h3>
-        <div className="space-y-2">
-          {sedes.map(s => (
-            <div key={s.id} className="text-sm py-1.5 px-3 rounded-lg bg-neutral-50 dark:bg-white/5">
-              <span className="text-neutral-800 dark:text-white/80">{s.nombre}</span>
-              <span className="text-neutral-400 dark:text-white/40"> · radio {s.radio_m} m{s.lat ? ` · ${s.lat.toFixed(4)},${s.lng?.toFixed(4)}` : ''}</span>
+        <h3 className="font-semibold text-neutral-900 dark:text-white flex items-center gap-2"><MapPin className="w-4 h-4" /> Sedes (oficinas)</h3>
+        <p className="text-xs text-neutral-500 dark:text-white/55">
+          Las sedes son las oficinas del sistema. Se administran en <Link to="/oficinas" className="text-accent underline">Oficinas</Link>.
+        </p>
+        <div className="space-y-2 max-h-72 overflow-auto">
+          {oficinas.map(o => (
+            <div key={o.id} className="text-sm py-1.5 px-3 rounded-lg bg-neutral-50 dark:bg-white/5">
+              <span className="text-neutral-800 dark:text-white/80">{o.nombre}</span>
+              <span className="text-neutral-400 dark:text-white/40"> · {o.ubicacion_lat != null ? 'con ubicación' : 'sin ubicación'}</span>
             </div>
           ))}
-          {sedes.length === 0 && <p className="text-sm text-neutral-500 dark:text-white/55">Sin sedes.</p>}
-        </div>
-        <div className="pt-2 border-t border-soft dark:border-white/10 space-y-2">
-          <input className={`${inputCls} w-full`} placeholder="Nombre de la sede" value={sedeNombre} onChange={e => setSedeNombre(e.target.value)} />
-          <div className="flex gap-2">
-            <input className={`${inputCls} flex-1`} placeholder="Lat" value={sedeLat} onChange={e => setSedeLat(e.target.value)} />
-            <input className={`${inputCls} flex-1`} placeholder="Lng" value={sedeLng} onChange={e => setSedeLng(e.target.value)} />
-            <input className={`${inputCls} w-20`} placeholder="m" value={sedeRadio} onChange={e => setSedeRadio(e.target.value)} />
-          </div>
-          <div className="flex gap-2">
-            <button onClick={capturarUbicacion} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm border border-soft dark:border-white/15 text-neutral-700 dark:text-white/70 hover:bg-neutral-50 dark:hover:bg-white/5"><MapPin className="w-4 h-4" /> Usar mi ubicación</button>
-            <button onClick={addSede} className="flex items-center gap-1.5 px-3 py-2 bg-accent text-accent-foreground rounded-lg text-sm font-medium hover:bg-accent-hover"><Plus className="w-4 h-4" /> Agregar</button>
-          </div>
+          {oficinas.length === 0 && <p className="text-sm text-neutral-500 dark:text-white/55">Sin oficinas activas.</p>}
         </div>
       </div>
 
-      {/* Horarios */}
+      {/* Jornada laboral (global) + Días no hábiles — módulos existentes */}
       <div className={card}>
-        <h3 className="font-semibold text-neutral-900 dark:text-white flex items-center gap-2"><CalendarClock className="w-4 h-4" /> Horarios</h3>
-        <div className="space-y-2">
-          {horarios.map(h => (
-            <div key={h.id} className="text-sm py-1.5 px-3 rounded-lg bg-neutral-50 dark:bg-white/5">
-              <span className="text-neutral-800 dark:text-white/80">{h.nombre}</span>
-              <span className="text-neutral-400 dark:text-white/40"> · {h.hora_entrada.slice(0, 5)}–{h.hora_salida.slice(0, 5)}</span>
-            </div>
-          ))}
-          {horarios.length === 0 && <p className="text-sm text-neutral-500 dark:text-white/55">Sin horarios.</p>}
+        <h3 className="font-semibold text-neutral-900 dark:text-white flex items-center gap-2"><CalendarClock className="w-4 h-4" /> Jornada y días laborales</h3>
+        <p className="text-xs text-neutral-500 dark:text-white/55">Se toman de los módulos existentes de MOVI.</p>
+        <div className="py-2 px-3 rounded-lg bg-neutral-50 dark:bg-white/5">
+          <p className="text-xs text-neutral-500 dark:text-white/55 mb-0.5">Horario (Jornada Laboral global)</p>
+          <p className="text-neutral-800 dark:text-white/80 font-medium">
+            {jornada ? `${jornada.hora_inicio.slice(0, 5)}–${jornada.hora_fin.slice(0, 5)} · ${jornada.horas_productivas_dia} h productivas` : 'Sin configurar'}
+          </p>
         </div>
-        <div className="pt-2 border-t border-soft dark:border-white/10 space-y-2">
-          <input className={`${inputCls} w-full`} placeholder="Nombre del horario" value={horNombre} onChange={e => setHorNombre(e.target.value)} />
-          <div className="flex gap-2">
-            <input type="time" className={`${inputCls} flex-1`} value={horEnt} onChange={e => setHorEnt(e.target.value)} />
-            <input type="time" className={`${inputCls} flex-1`} value={horSal} onChange={e => setHorSal(e.target.value)} />
-          </div>
-          <button onClick={addHorario} className="flex items-center gap-1.5 px-3 py-2 bg-accent text-accent-foreground rounded-lg text-sm font-medium hover:bg-accent-hover"><Plus className="w-4 h-4" /> Agregar</button>
+        <div className="flex flex-col gap-2 pt-1">
+          <Link to="/admin/config-jornada" className="text-accent underline text-sm">Configurar Jornada Laboral</Link>
+          <Link to="/admin/dias-no-habiles" className="text-accent underline text-sm">Administrar Días No Hábiles</Link>
         </div>
       </div>
     </div>

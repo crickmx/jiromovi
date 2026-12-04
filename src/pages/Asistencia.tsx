@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/page-header';
 import { useMoviAuth } from '@/contexts/MoviAuthContext';
-import { Fingerprint, LogIn, LogOut, Loader as Loader2, MapPin, Clock, AlertTriangle } from 'lucide-react';
+import { Fingerprint, LogIn, LogOut, Loader as Loader2, MapPin, Clock, AlertTriangle, Settings2, Calendar } from 'lucide-react';
 import {
   getMiPerfil, getEstadoHoy, marcar, getMiHistorial, obtenerUbicacion,
   getCatalogos, horaMexico, fechaLargaMexico, modalidadLabel, tiempoTranscurrido,
   type AsistPerfil, type AsistJornada, type MarcajeResult, type Coordenada,
 } from '@/lib/asistencia';
+import { esDiaHabil } from '@/lib/diasHabiles';
 
 export default function Asistencia() {
   const { usuario } = useMoviAuth();
+  const navigate = useNavigate();
   const usuarioId = usuario?.id ?? null;
 
   const [loading, setLoading] = useState(true);
@@ -19,6 +22,7 @@ export default function Asistencia() {
   const [historial, setHistorial] = useState<AsistJornada[]>([]);
   const [marcando, setMarcando] = useState(false);
   const [aviso, setAviso] = useState<MarcajeResult | null>(null);
+  const [hoyLaboral, setHoyLaboral] = useState<boolean | null>(null);
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -37,10 +41,11 @@ export default function Asistencia() {
         if (!vivo) return;
         setResumen({
           razon: cat.razones.find(r => r.id === p.razon_social_id)?.nombre ?? null,
-          sede: cat.sedes.find(s => s.id === p.sede_id)?.nombre ?? null,
-          horario: cat.horarios.find(h => h.id === p.horario_id)?.nombre ?? null,
+          sede: cat.oficinas.find(s => s.id === p.sede_id)?.nombre ?? null,
+          horario: cat.jornada ? `${cat.jornada.hora_inicio.slice(0, 5)}–${cat.jornada.hora_fin.slice(0, 5)}` : null,
         });
       }
+      if (vivo) setHoyLaboral(await esDiaHabil(new Date()));
       if (vivo) setLoading(false);
     })();
     return () => { vivo = false; };
@@ -64,8 +69,8 @@ export default function Asistencia() {
       const cat = await getCatalogos();
       setResumen({
         razon: cat.razones.find(r => r.id === p.razon_social_id)?.nombre ?? null,
-        sede: cat.sedes.find(s => s.id === p.sede_id)?.nombre ?? null,
-        horario: cat.horarios.find(h => h.id === p.horario_id)?.nombre ?? null,
+        sede: cat.oficinas.find(s => s.id === p.sede_id)?.nombre ?? null,
+        horario: cat.jornada ? `${cat.jornada.hora_inicio.slice(0, 5)}–${cat.jornada.hora_fin.slice(0, 5)}` : null,
       });
     }
   };
@@ -111,15 +116,22 @@ export default function Asistencia() {
     );
   }
 
-  const permitido = true;
-
   return (
     <div className="flex flex-col gap-6 h-full">
       <PageHeader
         title="Control de Asistencia"
-        description={permitido ? 'Marca tu entrada y salida' : ''}
+        description="Marca tu entrada y salida"
         icon={Fingerprint}
-      />
+      >
+        {usuario?.rol === 'Administrador' && (
+          <button
+            onClick={() => navigate('/asistencia/rrhh')}
+            className="flex items-center gap-2 px-4 py-2 border border-soft dark:border-white/15 rounded-xl text-sm text-neutral-700 dark:text-white/70 hover:bg-neutral-50 dark:hover:bg-white/5"
+          >
+            <Settings2 className="w-4 h-4" /> Panel de RRHH
+          </button>
+        )}
+      </PageHeader>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Estado / marcaje */}
@@ -134,6 +146,12 @@ export default function Asistencia() {
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-neutral-100 text-neutral-600 border border-neutral-200">Sin jornada abierta</span>
             )}
           </div>
+
+          {hoyLaboral === false && (
+            <div className="mb-4 px-4 py-2.5 rounded-xl text-sm bg-violet-50 text-violet-700 border border-violet-200 flex items-center gap-2">
+              <Calendar className="w-4 h-4" /> Hoy es un día no laborable (fin de semana o festivo registrado en Días No Hábiles).
+            </div>
+          )}
 
           {abierta ? (
             <div className="space-y-4">

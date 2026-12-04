@@ -8,19 +8,17 @@ export type Modalidad = 'fijo' | 'remoto' | 'hibrido';
 export interface AsistRazonSocial {
   id: string; nombre: string; rfc: string | null; oficina_id: string | null; activa: boolean;
 }
-export interface AsistSede {
-  id: string; nombre: string; direccion: string | null; lat: number | null; lng: number | null;
-  radio_m: number; razon_social_id: string | null; activa: boolean;
+export interface AsistOficina {
+  id: string; nombre: string; activa: boolean;
+  ubicacion_lat: number | null; ubicacion_lng: number | null;
 }
-export interface AsistHorario {
-  id: string; nombre: string; tipo_jornada: string;
-  hora_entrada: string; hora_salida: string; tolerancia_min: number; descanso_min: number;
-  dias_semana: number[]; vigencia_desde: string; vigencia_hasta: string | null; activo: boolean;
+export interface AsistJornadaConfig {
+  hora_inicio: string; hora_fin: string; horas_productivas_dia: number;
 }
 export interface AsistPerfil {
   usuario_id: string; activo: boolean; razon_social_id: string | null; modalidad: Modalidad;
-  sede_id: string | null; horario_id: string | null; whatsapp_numero: string | null;
-  requiere_ubicacion: boolean; notas: string | null; updated_at?: string;
+  sede_id: string | null; whatsapp_numero: string | null;
+  requiere_ubicacion: boolean; radio_m: number; notas: string | null; updated_at?: string;
 }
 export interface AsistJornada {
   id: string; usuario_id: string; fecha: string; folio: string;
@@ -103,16 +101,17 @@ export async function getEventosJornada(jornadaId: string): Promise<AsistEvento[
 }
 
 // ── Catálogos (lectura para todos los autenticados) ─────────────────────────
-export async function getCatalogos(): Promise<{ razones: AsistRazonSocial[]; sedes: AsistSede[]; horarios: AsistHorario[] }> {
-  const [rs, se, ho] = await Promise.all([
+// Las sedes son las OFICINAS existentes; el horario es la JORNADA LABORAL global.
+export async function getCatalogos(): Promise<{ razones: AsistRazonSocial[]; oficinas: AsistOficina[]; jornada: AsistJornadaConfig | null }> {
+  const [rs, of, jo] = await Promise.all([
     supabase.from('asist_razones_sociales').select('*').order('nombre'),
-    supabase.from('asist_sedes').select('*').order('nombre'),
-    supabase.from('asist_horarios').select('*').order('nombre'),
+    supabase.from('oficinas').select('id,nombre,activa,ubicacion_lat,ubicacion_lng').eq('activa', true).order('nombre'),
+    supabase.from('configuracion_jornada').select('hora_inicio,hora_fin,horas_productivas_dia').limit(1).maybeSingle(),
   ]);
   return {
     razones: (rs.data ?? []) as AsistRazonSocial[],
-    sedes: (se.data ?? []) as AsistSede[],
-    horarios: (ho.data ?? []) as AsistHorario[],
+    oficinas: (of.data ?? []) as AsistOficina[],
+    jornada: (jo.data as AsistJornadaConfig) ?? null,
   };
 }
 
@@ -124,8 +123,8 @@ export async function getPerfilDe(usuarioId: string): Promise<AsistPerfil | null
 
 export async function guardarPerfil(payload: {
   usuario_id: string; activo: boolean; razon_social_id: string | null; modalidad: Modalidad;
-  sede_id: string | null; horario_id: string | null; whatsapp_numero: string | null;
-  requiere_ubicacion: boolean; notas: string | null;
+  sede_id: string | null; whatsapp_numero: string | null;
+  requiere_ubicacion: boolean; radio_m: number; notas: string | null;
 }): Promise<{ ok: boolean; error?: string }> {
   const { data, error } = await supabase.rpc('asist_guardar_perfil', {
     p_usuario_id: payload.usuario_id,
@@ -133,10 +132,10 @@ export async function guardarPerfil(payload: {
     p_razon_social_id: payload.razon_social_id,
     p_modalidad: payload.modalidad,
     p_sede_id: payload.sede_id,
-    p_horario_id: payload.horario_id,
     p_whatsapp_numero: payload.whatsapp_numero,
     p_requiere_ubicacion: payload.requiere_ubicacion,
     p_notas: payload.notas,
+    p_radio_m: payload.radio_m,
   });
   if (error) return { ok: false, error: error.message };
   return (data as { ok: boolean; error?: string }) ?? { ok: false, error: 'VACIO' };
