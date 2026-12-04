@@ -141,7 +141,25 @@ export function LecturaCorreo(p: Props) {
     };
     const t1 = setTimeout(ajustar, 150);
     const t2 = setTimeout(ajustar, 800);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    // Un banner remoto que termina de cargar DESPUÉS de esas mediciones crecía el
+    // cuerpo y el correo quedaba cortado a media altura (el código de acceso o el
+    // pie nunca se veían). Se vuelve a medir cuando carga cada imagen y cuando el
+    // contenido cambia de tamaño. Los scripts del correo siguen bloqueados: esto
+    // lo hace el padre, que sí puede leer el documento (allow-same-origin).
+    let ro: ResizeObserver | undefined;
+    try {
+      const docInterno = iframe.contentDocument;
+      if (docInterno) {
+        docInterno.querySelectorAll('img').forEach((img) => {
+          if (!img.complete) img.addEventListener('load', ajustar, { once: true });
+        });
+        if (typeof ResizeObserver !== 'undefined') {
+          ro = new ResizeObserver(ajustar);
+          ro.observe(docInterno.documentElement);
+        }
+      }
+    } catch { /* sin acceso al documento interno: quedan las mediciones por tiempo */ }
+    return () => { clearTimeout(t1); clearTimeout(t2); ro?.disconnect(); };
   }, [m.bodyHtml, cuerpoGrande, permitirImagenes]);
 
   const confiarSiempre = () => {
