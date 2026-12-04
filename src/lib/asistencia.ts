@@ -242,6 +242,12 @@ export async function getOficinaIdDe(usuarioId: string): Promise<string | null> 
   return (data as { oficina_id: string | null } | null)?.oficina_id ?? null;
 }
 
+/** Celular laboral del usuario — es el número de WhatsApp para marcar asistencia. */
+export async function getCelularLaboralDe(usuarioId: string): Promise<string | null> {
+  const { data } = await supabase.from('usuarios').select('celular_laboral').eq('id', usuarioId).maybeSingle();
+  return (data as { celular_laboral: string | null } | null)?.celular_laboral ?? null;
+}
+
 export async function getMisVacaciones(usuarioId: string, limit = 60): Promise<AsistVacSolicitud[]> {
   const { data } = await supabase.from('asist_vacaciones_solicitudes')
     .select('*').eq('usuario_id', usuarioId).order('created_at', { ascending: false }).limit(limit);

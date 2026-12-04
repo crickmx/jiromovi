@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Loader as Loader2, Save, Fingerprint, Clock, TreePalm as Palmtree } from 'lucide-react';
+import { Loader as Loader2, Save, Fingerprint, Clock, TreePalm as Palmtree, Phone } from 'lucide-react';
 import {
-  getCatalogos, getPerfilDe, guardarPerfil, getSaldoVacacionesDe, guardarSaldoVacaciones, getOficinaIdDe,
+  getCatalogos, getPerfilDe, guardarPerfil, getSaldoVacacionesDe, guardarSaldoVacaciones, getOficinaIdDe, getCelularLaboralDe,
   type AsistRazonSocial, type AsistOficina, type AsistJornadaConfig, type Modalidad,
 } from '@/lib/asistencia';
 
@@ -27,7 +27,7 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
   const [razonSocialId, setRazonSocialId] = useState<string>('');
   const [modalidad, setModalidad] = useState<Modalidad>('fijo');
   const [sedeId, setSedeId] = useState<string>('');
-  const [whatsapp, setWhatsapp] = useState('');
+  const [celularLaboral, setCelularLaboral] = useState('');
   const [requiereUbicacion, setRequiereUbicacion] = useState(true);
   const [radio, setRadio] = useState('150');
   const [notas, setNotas] = useState('');
@@ -39,17 +39,17 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const [cat, perfil, saldo, oficinaId] = await Promise.all([
-        getCatalogos(), getPerfilDe(usuarioId), getSaldoVacacionesDe(usuarioId), getOficinaIdDe(usuarioId),
+      const [cat, perfil, saldo, oficinaId, celular] = await Promise.all([
+        getCatalogos(), getPerfilDe(usuarioId), getSaldoVacacionesDe(usuarioId), getOficinaIdDe(usuarioId), getCelularLaboralDe(usuarioId),
       ]);
       if (!vivo) return;
       setRazones(cat.razones); setOficinas(cat.oficinas); setJornada(cat.jornada);
       setSaldoVac(String(saldo));
+      setCelularLaboral(celular ?? '');
       if (perfil) {
         setActivo(perfil.activo);
         setRazonSocialId(perfil.razon_social_id ?? '');
         setModalidad(perfil.modalidad);
-        setWhatsapp(perfil.whatsapp_numero ?? '');
         setRequiereUbicacion(perfil.requiere_ubicacion);
         setRadio(String(perfil.radio_m ?? 150));
         setNotas(perfil.notas ?? '');
@@ -68,7 +68,9 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
       usuario_id: usuarioId, activo,
       razon_social_id: razonSocialId || null, modalidad,
       sede_id: modalidad === 'remoto' ? null : (sedeId || null),
-      whatsapp_numero: whatsapp || null,
+      // El WhatsApp de asistencia se deriva del celular laboral del usuario;
+      // no se guarda un número aparte (el RPC resuelve por celular_laboral).
+      whatsapp_numero: null,
       requiere_ubicacion: modalidad === 'remoto' ? false : requiereUbicacion,
       radio_m: Number(radio) || 150,
       notas: notas || null,
@@ -171,8 +173,14 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
         )}
 
         <div>
-          <label className={labelCls}>Número de WhatsApp (fase 2)</label>
-          <input className={inputCls} value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="10 dígitos" />
+          <label className={labelCls}>WhatsApp para marcar asistencia</label>
+          <div className={`${inputCls} flex items-center gap-2 text-neutral-600 dark:text-white/70`}>
+            <Phone className="w-4 h-4 text-accent" />
+            {celularLaboral || 'Sin celular laboral en el perfil del usuario'}
+          </div>
+          <p className="mt-1 text-xs text-neutral-500 dark:text-white/55">
+            Se toma del <strong>celular laboral</strong> del usuario; no se captura aquí. Para cambiarlo, edítalo en su perfil.
+          </p>
         </div>
 
         {modalidad !== 'remoto' && (
