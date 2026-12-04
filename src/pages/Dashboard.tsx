@@ -23,6 +23,7 @@ import { obtenerComunicados } from '../lib/comunicadosUtils';
 import type { ComunicadoPublicacion } from '../lib/comunicadosTypes';
 import { SolicitudBetaModal } from '../components/dashboard/SolicitudBetaModal';
 import { ProduccionResumenCard } from '../components/dashboard/ProduccionResumenCard';
+import AsistenciaQuickMark from '../components/dashboard/AsistenciaQuickMark';
 import { CampaniasActivasCard } from '../components/dashboard/CampaniasActivasCard';
 import { PanelDelDia } from '../components/dashboard/PanelDelDia';
 import { ConvencionCard } from '../components/dashboard/ConvencionCard';
@@ -168,9 +169,12 @@ function WelcomeHero({ usuario }: { usuario: Usuario }) {
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-ink">
         {getGreeting()}
       </p>
-      <h1 className="mt-2 font-display text-[30px] font-semibold leading-[1.1] tracking-[-0.025em] text-neutral-900 dark:text-white sm:text-[34px]">
-        {usuario.nombre} <span className="font-normal text-neutral-500 dark:text-neutral-400">{usuario.apellidos}</span>
-      </h1>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="font-display text-[30px] font-semibold leading-[1.1] tracking-[-0.025em] text-neutral-900 dark:text-white sm:text-[34px]">
+          {usuario.nombre} <span className="font-normal text-neutral-500 dark:text-neutral-400">{usuario.apellidos}</span>
+        </h1>
+        {usuario.id && <AsistenciaQuickMark usuarioId={usuario.id} />}
+      </div>
       <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] font-medium text-neutral-500 dark:text-neutral-400">
         <span>{formatDate()}</span>
         {usuario.oficina?.nombre && (
