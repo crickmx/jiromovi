@@ -1,0 +1,1 @@
+import{ap as s}from"./ui-Bp7oL-t0.js";import{c as t}from"./index-CECTehF9.js";function r({children:x,className:l,size:m="xl"}){const a={sm:"max-w-3xl",md:"max-w-5xl",lg:"max-w-7xl",xl:"max-w-[1600px]",full:"max-w-full"};return s.jsx("div",{className:t("w-full mx-auto px-4 sm:px-6 lg:px-8",a[m],l),children:x})}export{r as C};
