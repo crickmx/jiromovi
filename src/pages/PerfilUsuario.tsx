@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase, supabaseUrl } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { Save, Upload, User as UserIcon, ArrowLeft, FileText, Briefcase, Link as LinkIcon, FolderOpen, Copy, Check, MapPin, Users } from 'lucide-react';
+import { Save, Upload, User as UserIcon, ArrowLeft, FileText, Briefcase, Link as LinkIcon, FolderOpen, Copy, Check, MapPin, Users, Fingerprint } from 'lucide-react';
+import PerfilAsistenciaTab from '../components/asistencia/PerfilAsistenciaTab';
 import UbicacionPicker from '../components/ubicacion/UbicacionPicker';
 import { CustomFields } from '../components/CustomFields';
 import { PaymentFields } from '../components/PaymentFields';
@@ -40,7 +41,7 @@ export function PerfilUsuario() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<'general' | 'laboral' | 'equipos' | 'accesos' | 'documentos'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'laboral' | 'equipos' | 'accesos' | 'documentos' | 'asistencia'>('general');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [tramiteTeamIds, setTramiteTeamIds] = useState<string[]>([]);
@@ -288,6 +289,7 @@ export function PerfilUsuario() {
     { id: 'general' as const, label: 'Información General', icon: FileText },
     { id: 'laboral' as const, label: 'Datos Laborales', icon: Briefcase },
     ...(isAdmin && puedeTenerEquiposTramite(formData.rol) ? [{ id: 'equipos' as const, label: 'Equipos', icon: Users }] : []),
+    ...(isAdmin ? [{ id: 'asistencia' as const, label: 'Asistencia', icon: Fingerprint }] : []),
     { id: 'accesos' as const, label: 'Accesos y Enlaces', icon: LinkIcon },
     { id: 'documentos' as const, label: 'Expediente', icon: FolderOpen },
   ];
@@ -763,6 +765,10 @@ export function PerfilUsuario() {
                     onStateChange={setTramiteTeamState}
                   />
                 </div>
+              )}
+
+              {activeTab === 'asistencia' && id && (
+                <PerfilAsistenciaTab usuarioId={id} />
               )}
 
               {activeTab === 'accesos' && (

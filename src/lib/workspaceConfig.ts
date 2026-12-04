@@ -11,6 +11,7 @@ export type WorkspaceId =
   | 'produccion'
   | 'mercadotecnia'
   | 'seguros-education'
+  | 'asistencia'
   | 'administracion';
 
 export type UserRole = 'Administrador' | 'Gerente' | 'Empleado' | 'Agente' | 'Ejecutivo';
@@ -230,11 +231,24 @@ const WORKSPACE_ADMIN: WorkspaceDefinition = {
   ],
 };
 
+const WORKSPACE_ASISTENCIA: WorkspaceDefinition = {
+  id: 'asistencia',
+  label: 'Asistencia',
+  icon: Fingerprint,
+  visibleTo: NOT_AGENT,
+  items: [
+    // El módulo del empleado se activa por usuario desde el expediente (module_visibility).
+    { path: '/asistencia', label: 'Mi asistencia', icon: Fingerprint, visibleTo: NOT_AGENT, soloBeta: true, matchPrefix: true, excludePrefixes: ['/asistencia/rrhh'] },
+    { path: '/asistencia/rrhh', label: 'Panel de RRHH', icon: UserCheck, visibleTo: ADMIN_ONLY, soloBeta: true },
+  ],
+};
+
 export const WORKSPACES: WorkspaceDefinition[] = [
   WORKSPACE_HERRAMIENTAS,
   WORKSPACE_CENTRO_CONTACTO,
   WORKSPACE_COTIZAR,
   WORKSPACE_PRODUCCION,
+  WORKSPACE_ASISTENCIA,
   WORKSPACE_ADMIN,
   WORKSPACE_MERCADOTECNIA,
   WORKSPACE_SEGUROS_EDUCATION,
@@ -247,6 +261,7 @@ export const NAV_ORDER: NavEntry[] = [
   { type: 'workspace', workspace: WORKSPACE_CENTRO_CONTACTO },
   { type: 'workspace', workspace: WORKSPACE_COTIZAR },
   { type: 'workspace', workspace: WORKSPACE_PRODUCCION },
+  { type: 'workspace', workspace: WORKSPACE_ASISTENCIA },
   { type: 'workspace', workspace: WORKSPACE_ADMIN },
   { type: 'workspace', workspace: WORKSPACE_MERCADOTECNIA },
   { type: 'workspace', workspace: WORKSPACE_SEGUROS_EDUCATION },

@@ -10,6 +10,8 @@ const MutuusLanding = lazy(() => import('../landings/mutuus/MutuusLanding'));
 
 // Top-level MOVI pages
 const MoviDashboard = lazy(() => import('./Dashboard'));
+const Asistencia = lazy(() => import('./Asistencia'));
+const AsistenciaRRHH = lazy(() => import('./AsistenciaRRHH'));
 const Chava = lazy(() => import('./Chava'));
 const Store = lazy(() => import('./Store'));
 const StoreCarrito = lazy(() => import('./StoreCarrito'));
@@ -198,6 +200,8 @@ export default function MoviFullRoutes({ landingEnRaiz = false }: { landingEnRai
         {/* All authenticated MOVI routes — wrapped in Layout + providers */}
         <Route element={<LayoutShell />}>
           <Route path="/dashboard" element={<ProtectedRoute><MoviDashboard /></ProtectedRoute>} />
+          <Route path="/asistencia" element={<ProtectedRoute><Asistencia /></ProtectedRoute>} />
+          <Route path="/asistencia/rrhh" element={<ProtectedRoute><AsistenciaRRHH /></ProtectedRoute>} />
           <Route path="/chava" element={<ProtectedRoute><Chava /></ProtectedRoute>} />
           <Route path="/agenda" element={<ProtectedRoute><Navigate to="/mercadotecnia/agenda" replace /></ProtectedRoute>} />
           <Route path="/store" element={<ProtectedRoute><Store /></ProtectedRoute>} />
