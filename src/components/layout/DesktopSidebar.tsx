@@ -104,11 +104,17 @@ export function DesktopSidebar({
     const caja = contenedorRef.current;
     const fila = (e.currentTarget as HTMLElement).closest('[data-ws-row]') as HTMLElement | null;
     const r = (fila ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
-    const top = caja ? r.top - caja.getBoundingClientRect().top : r.top;
+    const cajaRect = caja?.getBoundingClientRect();
     const vh = window.innerHeight || 800;
-    // Nunca se sale por abajo: el alto se recorta a lo que queda de pantalla.
-    const alto = Math.max(220, Math.min(vh * 0.72, vh - Math.max(8, top) - 16));
-    setFlyout({ ws, top: Math.max(8, top), alto });
+    // El límite real es la CAJA del menú (ya descuenta los banners), no el viewport:
+    // medir contra el viewport dejaba al panel salirse por abajo.
+    const altoCaja = cajaRect?.height ?? vh;
+    const topDeseado = cajaRect ? r.top - cajaRect.top : r.top;
+    const alto = Math.max(200, Math.min(vh * 0.72, altoCaja - 16));
+    // Si el panel no cabe hacia abajo desde la fila, se sube para quedar dentro
+    // (así aparece hacia arriba cuando la sección está cerca del fondo del menú).
+    const top = Math.max(8, Math.min(topDeseado, altoCaja - alto - 8));
+    setFlyout({ ws, top, alto });
   };
 
   const cerrarFlyoutAhora = () => { cancelarCierreFlyout(); setFlyout(null); setFlyoutFijo(false); };
