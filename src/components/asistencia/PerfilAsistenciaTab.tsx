@@ -44,12 +44,14 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
       setSaldoVac(String(saldo));
       if (perfil) {
         setActivo(perfil.activo);
-        setRazonSocialId(perfil.razon_social_id ?? '');
         setModalidad(perfil.modalidad);
         setRequiereUbicacion(perfil.requiere_ubicacion);
         setRadio(String(perfil.radio_m ?? 150));
         setNotas(perfil.notas ?? '');
       }
+      // Razón social por defecto: JIRO Y ASOCIADOS.
+      const razonDefecto = cat.razones.find(r => r.activa && r.nombre.trim().toUpperCase() === 'JIRO Y ASOCIADOS')?.id ?? '';
+      setRazonSocialId(perfil?.razon_social_id ?? razonDefecto);
       setLoading(false);
     })();
     return () => { vivo = false; };
