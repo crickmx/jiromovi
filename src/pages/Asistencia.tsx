@@ -105,10 +105,9 @@ export default function Asistencia() {
   const registrar = async (tipo: 'entrada' | 'salida') => {
     setMarcando(true);
     setAviso(null);
-    let coords: Coordenada | null = null;
-    if (perfil?.requiere_ubicacion && perfil.modalidad !== 'remoto') {
-      coords = await obtenerUbicacion();
-    }
+    // La geolocalización se registra SIEMPRE al marcar (mejor esfuerzo: si el
+    // navegador la niega o tarda, la marca igual se registra sin coordenadas).
+    const coords: Coordenada | null = await obtenerUbicacion();
     const res = await marcar(tipo, coords);
     setAviso(res);
     setMarcando(false);

@@ -47,10 +47,8 @@ export default function AsistenciaQuickMark({ usuarioId }: { usuarioId: string }
   const registrar = async (tipo: 'entrada' | 'salida') => {
     setMarcando(true);
     setAviso(null);
-    let coords: Coordenada | null = null;
-    if (perfil.requiere_ubicacion && perfil.modalidad !== 'remoto') {
-      coords = await obtenerUbicacion();
-    }
+    // La geolocalización se registra SIEMPRE al marcar (mejor esfuerzo).
+    const coords: Coordenada | null = await obtenerUbicacion();
     const res = await marcar(tipo, coords);
     setMarcando(false);
     setAviso({ ok: !!res.ok, texto: res.mensaje ?? res.error ?? '' });
