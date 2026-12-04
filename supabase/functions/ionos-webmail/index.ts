@@ -1037,6 +1037,87 @@ Deno.serve(async (req: Request) => {
         break;
       }
 
+      case 'apply-rules': {
+        // ── Reglas de correo, aplicadas de verdad (13/12/2026) ──────────────
+        // Estaban guardadas en `correo_reglas` y no las leía nadie: se podían
+        // crear desde la pantalla y nunca pasaba nada. Aquí se aplican sobre
+        // Recibidos: mover a una carpeta o marcar como leído.
+        // Es idempotente por construcción: un correo ya movido no está en
+        // Recibidos, así que volver a correrlo no duplica nada ni falla.
+        const limite = Math.min(Math.max(Number(body.limit) || 40, 1), 200);
+        const { data: reglas, error: errReglas } = await supabase
+          .from('correo_reglas')
+          .select('*')
+          .eq('usuario_id', user.id)
+          .eq('activa', true)
+          .order('orden')
+          .order('created_at');
+        if (errReglas) throw new Error(errReglas.message);
+        if (!reglas || reglas.length === 0) {
+          result = { reglas: 0, revisados: 0, movidos: 0, marcados: 0 };
+          break;
+        }
+
+        const conn = await imapConnect('imap.ionos.mx', 993);
+        try {
+          if (!await imapLogin(conn, creds.email, creds.password)) throw new Error('AUTH_FAILED');
+          const inbox = (await detectFolder(conn, ['INBOX', 'Recibidos', 'Entrada', 'Inbox'])) || 'INBOX';
+          const { messages } = await listMessages(conn, inbox, 1, limite);
+
+          // Comparación sin acentos ni mayúsculas: «Citibanamex» casa con
+          // «citibanámex» y el asunto llega decodificado.
+          const normal = (v: unknown) => String(v ?? '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '');
+          const casa = (regla: { campo: string; operador: string; valor: string }, msg: EmailHeader) => {
+            const texto = normal(regla.campo === 'remitente' ? `${msg.from} ${msg.fromEmail}` : msg.subject).trim();
+            const valor = normal(regla.valor).trim();
+            if (!valor) return false;
+            if (regla.operador === 'es') return texto === valor;
+            if (regla.operador === 'empieza') return texto.startsWith(valor);
+            return texto.includes(valor);
+          };
+
+          const porCarpeta = new Map<string, number[]>();
+          const aMarcar: number[] = [];
+          for (const msg of messages) {
+            const regla = (reglas as Array<{ campo: string; operador: string; valor: string; accion: string; carpeta_destino: string | null }>)
+              .find((r) => casa(r, msg));
+            if (!regla) continue;
+            if (regla.accion === 'mover' && regla.carpeta_destino) {
+              const lista = porCarpeta.get(regla.carpeta_destino) || [];
+              lista.push(msg.uid);
+              porCarpeta.set(regla.carpeta_destino, lista);
+            } else if (regla.accion === 'marcar_leido' && !msg.seen) {
+              aMarcar.push(msg.uid);
+            }
+          }
+
+          let movidos = 0;
+          let marcados = 0;
+          for (const [carpeta, uids] of porCarpeta) {
+            for (const lote of enLotes(uids, UIDS_POR_COMANDO)) {
+              const set = lote.join(',');
+              const moveResp = await imapCommand(conn, `UID MOVE ${set} "${carpeta}"`);
+              if (!moveResp.includes('OK')) {
+                await imapCommand(conn, `UID COPY ${set} "${carpeta}"`);
+                await imapCommand(conn, `UID STORE ${set} +FLAGS (\\Deleted)`);
+                await imapCommand(conn, 'EXPUNGE');
+              }
+              movidos += lote.length;
+            }
+          }
+          for (const lote of enLotes(aMarcar, UIDS_POR_COMANDO)) {
+            await imapCommand(conn, `UID STORE ${lote.join(',')} +FLAGS (\\Seen)`);
+            marcados += lote.length;
+          }
+          await imapLogout(conn);
+          result = { reglas: reglas.length, revisados: messages.length, movidos, marcados, inbox };
+        } catch (e) { try { conn.close(); } catch { /* */ } throw e; }
+        break;
+      }
+
       default:
         return new Response(JSON.stringify({ error: `Accion desconocida: ${action}` }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }

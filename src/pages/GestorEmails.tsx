@@ -8,7 +8,6 @@ import { AgregarAEmailTramiteModal } from '@/components/email/AgregarAEmailTrami
 import { getRoundcubeHandoffUrl } from '../lib/roundcubeSso';
 import { ContactosMovi } from '../components/email/ContactosMovi';
 import { normalizarCorreo } from '@/lib/correo/identidadRemitente';
-import { planearReglas, type ReglaCorreo } from '@/lib/correo/reglasCorreo';
 import {
   type ImapFolder, type EmailHeader, type EmailFull,
   callWebmail, carpetaPorRol, etiquetaCarpeta, rolCarpeta, normalizarCarpetas,
@@ -196,37 +195,21 @@ function GestorEmailsInterno() {
     }
   }, []);
 
-  // Reglas del usuario: se aplican una vez al abrir el correo (decisión de Ricardo).
-  const aplicarReglas = useCallback(async (inbox: EmailHeader[]) => {
+  // Reglas del usuario: ahora las aplica el servidor en UNA operación (una sola
+  // conexión IMAP, hasta 200 correos de Recibidos) en vez de planear desde el
+  // navegador y mandar una petición por grupo. Es idempotente: lo que ya se movió
+  // no está en Recibidos, así que volver a entrar no duplica nada.
+  const aplicarReglas = useCallback(async () => {
     if (reglasAplicadas.current) return;
     reglasAplicadas.current = true;
-    const { data, error: e } = await supabase.from('correo_reglas').select('*').eq('activa', true);
-    if (e || !data?.length) return;
-    const plan = planearReglas(data as ReglaCorreo[], inbox, 'INBOX');
-    if (plan.length === 0) return;
-
-    // Las reglas se agrupan por destino: mover doce correos a la misma carpeta
-    // es UNA petición (y UNA conexión IMAP), no doce.
-    const grupos = new Map<string, { accion: ReglaCorreo['accion']; carpeta_destino: string | null; uids: number[] }>();
-    for (const a of plan) {
-      const clave = `${a.regla.accion}|${a.regla.carpeta_destino ?? ''}`;
-      const g = grupos.get(clave) ?? { accion: a.regla.accion, carpeta_destino: a.regla.carpeta_destino ?? null, uids: [] };
-      g.uids.push(a.uid);
-      grupos.set(clave, g);
-    }
-
-    let hechas = 0;
-    for (const g of grupos.values()) {
-      try {
-        if (g.accion === 'mover') await callWebmail('move-message', { uids: g.uids, fromFolder: 'INBOX', toFolder: g.carpeta_destino });
-        else await callWebmail('mark-read', { uids: g.uids, folder: 'INBOX', read: true });
-        hechas += g.uids.length;
-      } catch { /* una regla que falla no detiene a las demás */ }
-    }
-    if (hechas > 0) {
-      avisar(`Tus reglas organizaron ${hechas} correo${hechas !== 1 ? 's' : ''}.`);
-      await Promise.all([loadMessages('INBOX', 1), refreshFolders()]);
-    }
+    try {
+      const r = await callWebmail('apply-rules', { limit: 200 });
+      const hechas = (r?.movidos || 0) + (r?.marcados || 0);
+      if (hechas > 0) {
+        avisar(`Tus reglas organizaron ${hechas} correo${hechas !== 1 ? 's' : ''}.`);
+        await Promise.all([loadMessages('INBOX', 1), refreshFolders()]);
+      }
+    } catch { /* que una regla falle no debe romper la entrada al correo */ }
   }, [avisar, loadMessages, refreshFolders]);
 
   const loadFolders = async (primeraVez = false) => {
@@ -236,7 +219,7 @@ function GestorEmailsInterno() {
       setConnectionFailed(false);
       setInitialLoading(false);
       const inbox = await loadMessages('INBOX', 1);
-      if (primeraVez) { void loadCuota(); if (inbox) void aplicarReglas(inbox); }
+      if (primeraVez) { void loadCuota(); void aplicarReglas(); }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de conexión');
       setConnectionFailed(true);

@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { cnSistema as cn } from '@/lib/utils';
 import { BaseModal } from '@/components/BaseModal';
 import type { ReglaCorreo } from '@/lib/correo/reglasCorreo';
-import { type ImapFolder, etiquetaCarpeta, ordenarCarpetas, rolCarpeta } from './tipos';
+import { callWebmail, type ImapFolder, etiquetaCarpeta, ordenarCarpetas, rolCarpeta } from './tipos';
 
 interface Props {
   isOpen: boolean;
@@ -30,6 +30,8 @@ export function ReglasCorreo({ isOpen, onClose, carpetas, onCambio }: Props) {
   const [reglas, setReglas] = useState<ReglaCorreo[] | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [aplicando, setAplicando] = useState(false);
+  const [resultado, setResultado] = useState('');
   const [error, setError] = useState('');
   const destinos = ordenarCarpetas(carpetas).filter(c => rolCarpeta(c) !== 'inbox' && rolCarpeta(c) !== 'drafts' && rolCarpeta(c) !== 'sent');
 
@@ -136,9 +138,42 @@ export function ReglasCorreo({ isOpen, onClose, carpetas, onCambio }: Props) {
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => setForm({ ...VACIA })} className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-[var(--radius-sm)] bg-accent text-accent-foreground text-caption font-semibold hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2">
-            <Plus className="w-4 h-4" aria-hidden /> Nueva regla
-          </button>
+          <>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setForm({ ...VACIA })} className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-[var(--radius-sm)] bg-accent text-accent-foreground text-caption font-semibold hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2">
+              <Plus className="w-4 h-4" aria-hidden /> Nueva regla
+            </button>
+            <button
+              type="button"
+              disabled={aplicando}
+              onClick={async () => {
+                setAplicando(true);
+                setResultado('');
+                try {
+                  const r = await callWebmail('apply-rules', { limit: 200 });
+                  const total = (r?.movidos || 0) + (r?.marcados || 0);
+                  setResultado(
+                    r?.reglas === 0
+                      ? 'No tienes reglas activas.'
+                      : total === 0
+                        ? `Revisé los últimos ${r?.revisados ?? 0} correos de Recibidos: no había nada que mover.`
+                        : `Listo: ${r?.movidos || 0} movido(s) y ${r?.marcados || 0} marcado(s) como leído.`,
+                  );
+                  if (total > 0) onCambio();
+                } catch (e) {
+                  setResultado(e instanceof Error ? e.message : 'No se pudieron aplicar las reglas.');
+                } finally {
+                  setAplicando(false);
+                }
+              }}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 rounded-[var(--radius-sm)] border border-soft text-caption font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-surface-muted disabled:opacity-60"
+            >
+              {aplicando ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <SlidersHorizontal className="w-4 h-4" aria-hidden />}
+              Aplicar ahora a Recibidos
+            </button>
+          </div>
+          {resultado && <p className="mt-2 text-caption text-neutral-600 dark:text-neutral-300">{resultado}</p>}
+          </>
         )}
 
         {reglas === null ? (
