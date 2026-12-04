@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LogIn, LogOut, Loader as Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import {
-  getMiPerfil, getEstadoHoy, marcar, obtenerUbicacion, horaMexico, tiempoTranscurrido,
+  getMiPerfil, getEstadoHoy, marcar, obtenerUbicacion, getDesfaseServidor, horaMexico, tiempoTranscurrido,
   type AsistPerfil, type AsistJornada, type Coordenada,
 } from '@/lib/asistencia';
 
@@ -16,7 +16,8 @@ export default function AsistenciaQuickMark({ usuarioId }: { usuarioId: string }
   const [abierta, setAbierta] = useState<AsistJornada | null>(null);
   const [marcando, setMarcando] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
-  const [, setTick] = useState(0); // reloj para "tiempo transcurrido"
+  const [desfase, setDesfase] = useState(0);
+  const [ahoraMs, setAhoraMs] = useState<number>(() => Date.now()); // reloj (hora del servidor) para "tiempo transcurrido"
 
   const cargar = async () => {
     const [p, estado] = await Promise.all([getMiPerfil(), getEstadoHoy(usuarioId)]);
@@ -28,17 +29,18 @@ export default function AsistenciaQuickMark({ usuarioId }: { usuarioId: string }
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const [p, estado] = await Promise.all([getMiPerfil(), getEstadoHoy(usuarioId)]);
+      const [p, estado, df] = await Promise.all([getMiPerfil(), getEstadoHoy(usuarioId), getDesfaseServidor()]);
       if (!vivo) return;
       setPerfil(p);
       setAbierta(estado.abierta);
+      setDesfase(df);
       setLoading(false);
     })();
     return () => { vivo = false; };
   }, [usuarioId]);
 
   useEffect(() => {
-    const id = setInterval(() => setTick(t => t + 1), 30000);
+    const id = setInterval(() => setAhoraMs(Date.now()), 30000);
     return () => clearInterval(id);
   }, []);
 
@@ -47,8 +49,14 @@ export default function AsistenciaQuickMark({ usuarioId }: { usuarioId: string }
   const registrar = async (tipo: 'entrada' | 'salida') => {
     setMarcando(true);
     setAviso(null);
-    // La geolocalización se registra SIEMPRE al marcar (mejor esfuerzo).
+    // La geolocalización se registra SIEMPRE al marcar (la valida el servidor).
     const coords: Coordenada | null = await obtenerUbicacion();
+    if (!coords && perfil.requiere_ubicacion && perfil.modalidad !== 'remoto') {
+      setMarcando(false);
+      setAviso({ ok: false, texto: 'Permite tu ubicación para registrar la marca.' });
+      setTimeout(() => setAviso(null), 7000);
+      return;
+    }
     const res = await marcar(tipo, coords);
     setMarcando(false);
     setAviso({ ok: !!res.ok, texto: res.mensaje ?? res.error ?? '' });
@@ -78,7 +86,7 @@ export default function AsistenciaQuickMark({ usuarioId }: { usuarioId: string }
 
       {hayJornada && abierta?.entrada_at && (
         <span className="text-[11px] font-medium text-neutral-500 dark:text-white/55 pl-1">
-          Entrada {horaMexico(abierta.entrada_at)} · {tiempoTranscurrido(abierta.entrada_at)}
+          Entrada {horaMexico(abierta.entrada_at)} · {tiempoTranscurrido(abierta.entrada_at, ahoraMs + desfase)}
         </span>
       )}
       {aviso && (

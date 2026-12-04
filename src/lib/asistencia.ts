@@ -60,6 +60,29 @@ export function obtenerUbicacion(timeoutMs = 8000): Promise<Coordenada | null> {
 }
 
 // ── Empleado ───────────────────────────────────────────────────────────────
+
+/**
+ * Diferencia (ms) entre la hora del SERVIDOR y el reloj del dispositivo.
+ * Toda la app de asistencia calcula y muestra horas con la hora del servidor
+ * (autoritativa): así un reloj adelantado/atrasado no altera ni las marcas ni
+ * el tiempo transcurrido.
+ */
+export async function getDesfaseServidor(): Promise<number> {
+  const t0 = Date.now();
+  const { data, error } = await supabase.rpc('asist_hora_servidor');
+  const t1 = Date.now();
+  if (error || !data) return 0;
+  return new Date(data as string).getTime() - Math.round((t0 + t1) / 2);
+}
+
+/** Formatea (zona México) una marca de tiempo del servidor (ms). */
+export function horaServidorTexto(ahoraMs: number, conSegundos = false): string {
+  return new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'America/Mexico_City', hour: '2-digit', minute: '2-digit',
+    ...(conSegundos ? { second: '2-digit' } : {}), hour12: false,
+  }).format(new Date(ahoraMs));
+}
+
 export async function getMiPerfil(): Promise<AsistPerfil | null> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
@@ -178,8 +201,9 @@ export async function listIncidencias(estado?: string, limit = 100): Promise<Asi
 }
 
 export async function resolverIncidencia(id: string, estado: string, resolucion: string): Promise<boolean> {
+  // resuelto_at lo fija el SERVIDOR vía trigger (hora autoritativa); no se envía desde el cliente.
   const { error } = await supabase.from('asist_incidencias')
-    .update({ estado, resolucion, resuelto_at: new Date().toISOString() }).eq('id', id);
+    .update({ estado, resolucion }).eq('id', id);
   return !error;
 }
 
@@ -210,8 +234,8 @@ export function modalidadLabel(m: Modalidad | string | null): string {
   return m ? (map[m] ?? m) : '—';
 }
 
-export function tiempoTranscurrido(desdeISO: string): string {
-  const min = Math.max(0, Math.floor((Date.now() - new Date(desdeISO).getTime()) / 60000));
+export function tiempoTranscurrido(desdeISO: string, ahoraMs: number = Date.now()): string {
+  const min = Math.max(0, Math.floor((ahoraMs - new Date(desdeISO).getTime()) / 60000));
   const h = Math.floor(min / 60); const m = min % 60;
   return h > 0 ? `${h} h ${m} min` : `${m} min`;
 }
