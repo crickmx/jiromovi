@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Loader as Loader2, Save, Fingerprint, Clock, TreePalm as Palmtree, Phone } from 'lucide-react';
+import { Loader as Loader2, Save, Fingerprint, Clock, TreePalm as Palmtree } from 'lucide-react';
 import {
-  getCatalogos, getPerfilDe, guardarPerfil, getSaldoVacacionesDe, guardarSaldoVacaciones, getOficinaIdDe, getCelularLaboralDe,
-  type AsistRazonSocial, type AsistOficina, type AsistJornadaConfig, type Modalidad,
+  getCatalogos, getPerfilDe, guardarPerfil, getSaldoVacacionesDe, guardarSaldoVacaciones,
+  type AsistRazonSocial, type AsistJornadaConfig, type Modalidad,
 } from '@/lib/asistencia';
 
 interface Props {
@@ -20,14 +20,11 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [razones, setRazones] = useState<AsistRazonSocial[]>([]);
-  const [oficinas, setOficinas] = useState<AsistOficina[]>([]);
   const [jornada, setJornada] = useState<AsistJornadaConfig | null>(null);
 
   const [activo, setActivo] = useState(false);
   const [razonSocialId, setRazonSocialId] = useState<string>('');
   const [modalidad, setModalidad] = useState<Modalidad>('fijo');
-  const [sedeId, setSedeId] = useState<string>('');
-  const [celularLaboral, setCelularLaboral] = useState('');
   const [requiereUbicacion, setRequiereUbicacion] = useState(true);
   const [radio, setRadio] = useState('150');
   const [notas, setNotas] = useState('');
@@ -39,13 +36,12 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const [cat, perfil, saldo, oficinaId, celular] = await Promise.all([
-        getCatalogos(), getPerfilDe(usuarioId), getSaldoVacacionesDe(usuarioId), getOficinaIdDe(usuarioId), getCelularLaboralDe(usuarioId),
+      const [cat, perfil, saldo] = await Promise.all([
+        getCatalogos(), getPerfilDe(usuarioId), getSaldoVacacionesDe(usuarioId),
       ]);
       if (!vivo) return;
-      setRazones(cat.razones); setOficinas(cat.oficinas); setJornada(cat.jornada);
+      setRazones(cat.razones); setJornada(cat.jornada);
       setSaldoVac(String(saldo));
-      setCelularLaboral(celular ?? '');
       if (perfil) {
         setActivo(perfil.activo);
         setRazonSocialId(perfil.razon_social_id ?? '');
@@ -54,8 +50,6 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
         setRadio(String(perfil.radio_m ?? 150));
         setNotas(perfil.notas ?? '');
       }
-      // La sede por defecto es la oficina del perfil del usuario (usuarios.oficina_id).
-      setSedeId(perfil?.sede_id ?? oficinaId ?? '');
       setLoading(false);
     })();
     return () => { vivo = false; };
@@ -67,9 +61,9 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
     const res = await guardarPerfil({
       usuario_id: usuarioId, activo,
       razon_social_id: razonSocialId || null, modalidad,
-      sede_id: modalidad === 'remoto' ? null : (sedeId || null),
-      // El WhatsApp de asistencia se deriva del celular laboral del usuario;
-      // no se guarda un número aparte (el RPC resuelve por celular_laboral).
+      // La sede y el WhatsApp salen del perfil del usuario (oficina + celular
+      // laboral); no se capturan ni se duplican aquí.
+      sede_id: null,
       whatsapp_numero: null,
       requiere_ubicacion: modalidad === 'remoto' ? false : requiereUbicacion,
       radio_m: Number(radio) || 150,
@@ -153,41 +147,16 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
         </div>
 
         {modalidad !== 'remoto' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="md:col-span-2">
-              <label className={labelCls}>Sede (oficina)</label>
-              <select className={inputCls} value={sedeId} onChange={e => setSedeId(e.target.value)}>
-                <option value="">— Sin sede —</option>
-                {oficinas.map(o => (
-                  <option key={o.id} value={o.id}>
-                    {o.nombre}{o.ubicacion_lat == null ? ' · sin ubicación' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+            <label className="flex items-center gap-3 text-sm text-neutral-700 dark:text-white/70">
+              <input type="checkbox" checked={requiereUbicacion} onChange={e => setRequiereUbicacion(e.target.checked)} className="rounded" />
+              Pedir ubicación al marcar (compara contra la oficina del usuario)
+            </label>
+            <div className="max-w-[200px]">
               <label className={labelCls}>Radio (m)</label>
               <input className={inputCls} type="number" min={20} value={radio} onChange={e => setRadio(e.target.value)} />
             </div>
           </div>
-        )}
-
-        <div>
-          <label className={labelCls}>WhatsApp para marcar asistencia</label>
-          <div className={`${inputCls} flex items-center gap-2 text-neutral-600 dark:text-white/70`}>
-            <Phone className="w-4 h-4 text-accent" />
-            {celularLaboral || 'Sin celular laboral en el perfil del usuario'}
-          </div>
-          <p className="mt-1 text-xs text-neutral-500 dark:text-white/55">
-            Se toma del <strong>celular laboral</strong> del usuario; no se captura aquí. Para cambiarlo, edítalo en su perfil.
-          </p>
-        </div>
-
-        {modalidad !== 'remoto' && (
-          <label className="flex items-center gap-3 text-sm text-neutral-700 dark:text-white/70">
-            <input type="checkbox" checked={requiereUbicacion} onChange={e => setRequiereUbicacion(e.target.checked)} className="rounded" />
-            Pedir ubicación al marcar (compara contra la sede)
-          </label>
         )}
 
         <div>

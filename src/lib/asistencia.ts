@@ -236,16 +236,10 @@ export async function getSaldoVacacionesDe(usuarioId: string): Promise<number> {
   return (data as { dias_vacaciones_disponibles: number } | null)?.dias_vacaciones_disponibles ?? 0;
 }
 
-/** Oficina del perfil del usuario (para usar como sede por defecto). */
+/** Oficina del perfil del usuario (es la sede del marcaje). */
 export async function getOficinaIdDe(usuarioId: string): Promise<string | null> {
   const { data } = await supabase.from('usuarios').select('oficina_id').eq('id', usuarioId).maybeSingle();
   return (data as { oficina_id: string | null } | null)?.oficina_id ?? null;
-}
-
-/** Celular laboral del usuario — es el número de WhatsApp para marcar asistencia. */
-export async function getCelularLaboralDe(usuarioId: string): Promise<string | null> {
-  const { data } = await supabase.from('usuarios').select('celular_laboral').eq('id', usuarioId).maybeSingle();
-  return (data as { celular_laboral: string | null } | null)?.celular_laboral ?? null;
 }
 
 export async function getMisVacaciones(usuarioId: string, limit = 60): Promise<AsistVacSolicitud[]> {

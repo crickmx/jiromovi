@@ -5,7 +5,7 @@ import { useMoviAuth } from '@/contexts/MoviAuthContext';
 import { Fingerprint, LogIn, LogOut, Loader as Loader2, MapPin, Clock, AlertTriangle, Settings2, Calendar, TreePalm as Palmtree } from 'lucide-react';
 import {
   getMiPerfil, getEstadoHoy, marcar, getMiHistorial, obtenerUbicacion,
-  getCatalogos, horaMexico, fechaLargaMexico, modalidadLabel, tiempoTranscurrido,
+  getCatalogos, horaMexico, fechaLargaMexico, modalidadLabel, tiempoTranscurrido, getOficinaIdDe,
   getSaldoVacacionesDe, getMisVacaciones, solicitarVacaciones, vacEstadoLabel, vacEstadoBadge,
   type AsistPerfil, type AsistJornada, type MarcajeResult, type Coordenada, type AsistVacSolicitud,
 } from '@/lib/asistencia';
@@ -24,6 +24,7 @@ export default function Asistencia() {
   const [marcando, setMarcando] = useState(false);
   const [aviso, setAviso] = useState<MarcajeResult | null>(null);
   const [hoyLaboral, setHoyLaboral] = useState<boolean | null>(null);
+  const [oficinaId, setOficinaId] = useState<string | null>(null);
   const [, setTick] = useState(0);
 
   const [vista, setVista] = useState<'jornada' | 'vacaciones'>('jornada');
@@ -54,19 +55,20 @@ export default function Asistencia() {
     let vivo = true;
     (async () => {
       if (!usuarioId) { if (vivo) setLoading(false); return; }
-      const [p, estado, hist] = await Promise.all([
-        getMiPerfil(), getEstadoHoy(usuarioId), getMiHistorial(usuarioId, 30),
+      const [p, estado, hist, ofi] = await Promise.all([
+        getMiPerfil(), getEstadoHoy(usuarioId), getMiHistorial(usuarioId, 30), getOficinaIdDe(usuarioId),
       ]);
       if (!vivo) return;
       setPerfil(p);
       setAbierta(estado.abierta);
       setHistorial(hist);
+      setOficinaId(ofi);
       if (p) {
         const cat = await getCatalogos();
         if (!vivo) return;
         setResumen({
           razon: cat.razones.find(r => r.id === p.razon_social_id)?.nombre ?? null,
-          sede: cat.oficinas.find(s => s.id === p.sede_id)?.nombre ?? null,
+          sede: cat.oficinas.find(s => s.id === ofi)?.nombre ?? null,
           horario: cat.jornada ? `${cat.jornada.hora_inicio.slice(0, 5)}–${cat.jornada.hora_fin.slice(0, 5)}` : null,
         });
       }
@@ -94,7 +96,7 @@ export default function Asistencia() {
       const cat = await getCatalogos();
       setResumen({
         razon: cat.razones.find(r => r.id === p.razon_social_id)?.nombre ?? null,
-        sede: cat.oficinas.find(s => s.id === p.sede_id)?.nombre ?? null,
+        sede: cat.oficinas.find(s => s.id === oficinaId)?.nombre ?? null,
         horario: cat.jornada ? `${cat.jornada.hora_inicio.slice(0, 5)}–${cat.jornada.hora_fin.slice(0, 5)}` : null,
       });
     }
