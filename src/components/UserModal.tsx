@@ -64,7 +64,7 @@ interface UserModalProps {
   lockRoleToAgente?: boolean;
 }
 
-type TabType = 'general' | 'contact' | 'images' | 'payment' | 'other';
+type TabType = 'general' | 'contact' | 'images' | 'payment' | 'other' | 'asistencia';
 
 export function UserModal({ user, onClose, onSave, lockRoleToAgente = false }: UserModalProps) {
   const { usuario: currentUser } = useAuth();
@@ -940,6 +940,7 @@ export function UserModal({ user, onClose, onSave, lockRoleToAgente = false }: U
     { id: 'images' as TabType, label: 'Imágenes', icon: Image },
     { id: 'payment' as TabType, label: 'Pago', icon: FileText },
     ...(isAdmin ? [{ id: 'other' as TabType, label: 'Otros', icon: Calendar }] : []),
+    ...(isAdmin ? [{ id: 'asistencia' as TabType, label: 'Asistencia', icon: Fingerprint }] : []),
   ];
 
   const footer = (
@@ -1043,7 +1044,19 @@ export function UserModal({ user, onClose, onSave, lockRoleToAgente = false }: U
         </nav>
       </div>
 
-      <form id="user-form" onSubmit={handleSubmit}>
+      <form
+        id="user-form"
+        onSubmit={handleSubmit}
+        onKeyDown={(e) => {
+          // Evita que Enter en un campo de texto envíe el formulario (y cierre el
+          // modal) mientras se edita, por ejemplo, el perfil de asistencia embebido.
+          const t = e.target as HTMLElement;
+          if (e.key === 'Enter' && t.tagName === 'INPUT') {
+            const type = (t as HTMLInputElement).type;
+            if (!['submit', 'button', 'checkbox', 'radio'].includes(type)) e.preventDefault();
+          }
+        }}
+      >
         {/* Tab: General */}
         {activeTab === 'general' && (
           <div className="space-y-6">
@@ -1523,6 +1536,32 @@ export function UserModal({ user, onClose, onSave, lockRoleToAgente = false }: U
           </div>
         )}
 
+        {/* Tab: Asistencia (solo admins) — perfil laboral del módulo.
+            Reutiliza el MISMO editor que el expediente (PerfilAsistenciaTab):
+            activo/razón social/modalidad/sede/jornada/radio/WhatsApp + vacaciones. */}
+        {activeTab === 'asistencia' && isAdmin && (
+          <div className="space-y-6">
+            <div>
+              <h3 className="text-sm font-semibold text-neutral-900 mb-1 flex items-center gap-2">
+                <Fingerprint className="w-4 h-4 text-neutral-600" />
+                Control de Asistencia
+              </h3>
+              <p className="text-xs text-neutral-600 mb-4">
+                Activa el módulo para este usuario, define su información laboral (razón social, modalidad,
+                sede, jornada, radio y WhatsApp) y sus días de vacaciones. Es el mismo perfil que administra
+                el panel de Asistencia · RRHH.
+              </p>
+              {user ? (
+                <PerfilAsistenciaTab usuarioId={user.id} />
+              ) : (
+                <div className="bg-primary-50 border border-primary-200 rounded-lg p-4">
+                  <p className="text-sm text-primary-700">El perfil de asistencia estará disponible después de crear el usuario.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Tab: Otros (solo admins) */}
         {activeTab === 'other' && isAdmin && (
           <div className="space-y-6">
@@ -1611,54 +1650,6 @@ export function UserModal({ user, onClose, onSave, lockRoleToAgente = false }: U
                 </label>
                 <UbicacionPicker value={ubic} onChange={setUbic} />
               </div>
-            </div>
-
-            {/* Vacaciones */}
-            <div>
-              <h3 className="text-sm font-semibold text-neutral-900 mb-3 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-neutral-600" />
-                Gestión de Vacaciones
-              </h3>
-              <div className="max-w-md">
-                <label className="block text-xs font-medium text-neutral-700 mb-1">
-                  Días de Vacaciones Disponibles
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="50"
-                  value={formData.dias_vacaciones_disponibles}
-                  onChange={(e) => {
-                    const value = parseInt(e.target.value) || 0;
-                    const clampedValue = Math.max(0, Math.min(50, value));
-                    setFormData({ ...formData, dias_vacaciones_disponibles: clampedValue });
-                  }}
-                  className="w-full px-3 py-2 text-sm border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent"
-                />
-                <p className="text-xs text-neutral-500 mt-1">
-                  Rango permitido: 0 - 50 días
-                </p>
-              </div>
-            </div>
-
-            {/* Control de Asistencia — perfil laboral del usuario.
-                Reutiliza el MISMO editor que el expediente (PerfilAsistenciaTab):
-                activo/razón social/modalidad/sede/horario/radio/WhatsApp. */}
-            <div className="border border-soft rounded-2xl p-4">
-              <h3 className="text-sm font-semibold text-neutral-900 mb-1 flex items-center gap-2">
-                <Fingerprint className="w-4 h-4 text-neutral-600" />
-                Control de Asistencia
-              </h3>
-              <p className="text-xs text-neutral-600 mb-4">
-                Activa el módulo para este usuario y define su información laboral: razón social empleadora,
-                modalidad, sede, jornada, radio y WhatsApp. Es el mismo perfil que administra el panel de
-                Asistencia · RRHH.
-              </p>
-              {user ? (
-                <PerfilAsistenciaTab usuarioId={user.id} />
-              ) : (
-                <p className="text-sm text-neutral-500 italic">Disponible después de crear el usuario.</p>
-              )}
             </div>
 
             {puedeAsignarEquiposTramite && (

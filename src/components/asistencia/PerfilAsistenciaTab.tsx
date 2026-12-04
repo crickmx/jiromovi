@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader as Loader2, Save, Fingerprint, Clock, TreePalm as Palmtree } from 'lucide-react';
 import {
-  getCatalogos, getPerfilDe, guardarPerfil, getSaldoVacacionesDe, guardarSaldoVacaciones,
+  getCatalogos, getPerfilDe, guardarPerfil, getSaldoVacacionesDe, guardarSaldoVacaciones, getOficinaIdDe,
   type AsistRazonSocial, type AsistOficina, type AsistJornadaConfig, type Modalidad,
 } from '@/lib/asistencia';
 
@@ -39,8 +39,8 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const [cat, perfil, saldo] = await Promise.all([
-        getCatalogos(), getPerfilDe(usuarioId), getSaldoVacacionesDe(usuarioId),
+      const [cat, perfil, saldo, oficinaId] = await Promise.all([
+        getCatalogos(), getPerfilDe(usuarioId), getSaldoVacacionesDe(usuarioId), getOficinaIdDe(usuarioId),
       ]);
       if (!vivo) return;
       setRazones(cat.razones); setOficinas(cat.oficinas); setJornada(cat.jornada);
@@ -49,12 +49,13 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
         setActivo(perfil.activo);
         setRazonSocialId(perfil.razon_social_id ?? '');
         setModalidad(perfil.modalidad);
-        setSedeId(perfil.sede_id ?? '');
         setWhatsapp(perfil.whatsapp_numero ?? '');
         setRequiereUbicacion(perfil.requiere_ubicacion);
         setRadio(String(perfil.radio_m ?? 150));
         setNotas(perfil.notas ?? '');
       }
+      // La sede por defecto es la oficina del perfil del usuario (usuarios.oficina_id).
+      setSedeId(perfil?.sede_id ?? oficinaId ?? '');
       setLoading(false);
     })();
     return () => { vivo = false; };
@@ -107,6 +108,7 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
           </div>
         </div>
         <button
+          type="button"
           onClick={() => setActivo(v => !v)}
           className={`shrink-0 relative w-11 h-6 rounded-full transition ${activo ? 'bg-accent' : 'bg-neutral-300 dark:bg-white/20'}`}
           aria-pressed={activo}
@@ -143,7 +145,7 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
                 : 'Sin configurar'}
             </div>
             <p className="mt-1 text-xs text-neutral-500 dark:text-white/55">
-              Se toma de <a href="/admin/config-jornada" className="text-accent underline">Jornada Laboral</a> y los días no hábiles de <a href="/admin/dias-no-habiles" className="text-accent underline">Días No Hábiles</a>.
+              Se toma de <a href="/admin/config-jornada" target="_blank" rel="noopener noreferrer" className="text-accent underline">Jornada Laboral</a> y los días no hábiles de <a href="/admin/dias-no-habiles" target="_blank" rel="noopener noreferrer" className="text-accent underline">Días No Hábiles</a>.
             </p>
           </div>
         </div>

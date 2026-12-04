@@ -143,7 +143,6 @@ export function PerfilUsuario() {
       regimen_fiscal_id: formData.regimen_fiscal_id || null,
       banco: formData.banco || undefined,
       clabe: formData.clabe || undefined,
-      dias_vacaciones_disponibles: formData.dias_vacaciones_disponibles ?? 0,
       updated_at: new Date().toISOString(),
     };
 
@@ -673,24 +672,6 @@ export function PerfilUsuario() {
                         className="w-full px-4 py-2.5 text-sm bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
                       />
                       <p className="text-xs text-neutral-500 dark:text-white/55 mt-1">Modelo y detalles del equipo celular asignado</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-neutral-700 dark:text-white/70 mb-2">
-                        Días de Vacaciones Disponibles
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="50"
-                        value={formData.dias_vacaciones_disponibles ?? 0}
-                        onChange={(e) => {
-                          const value = parseInt(e.target.value) || 0;
-                          const clampedValue = Math.max(0, Math.min(50, value));
-                          setFormData({ ...formData, dias_vacaciones_disponibles: clampedValue });
-                        }}
-                        className="w-full px-4 py-2.5 text-sm bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
-                      />
-                      <p className="text-xs text-neutral-500 dark:text-white/55 mt-1">Días disponibles: 0 - 50</p>
                     </div>
                   </div>
 
