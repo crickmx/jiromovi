@@ -423,6 +423,82 @@ Deno.serve(async (req: Request) => {
           });
         }
 
+        // ── Control de Asistencia: comandos JORNADA (canal corporativo) ──
+        // Solo los mensajes que empiezan con "JORNADA" se interceptan; cualquier
+        // otro mensaje sigue el flujo normal del bot (no se toca la conversación).
+        if (isInbound && !isOutboundEcho && /^\s*jornada\b/i.test(messageBody)) {
+          try {
+            const { data: cmdRes, error: cmdErr } = await supabase.rpc("asist_comando_whatsapp", {
+              p_telefono: chatDigits || (msg.chatId as string) || "",
+              p_texto: messageBody,
+              p_message_id: (msg.messageId as string) || null,
+            });
+            if (cmdErr) {
+              logs.push(`jornada_rpc_error=${cmdErr.message}`);
+            } else if (cmdRes && (cmdRes as { gestionado?: boolean }).gestionado) {
+              const reply = (cmdRes as { responder?: string }).responder || "Listo.";
+              const chatId = (msg.chatId as string) || chatDigits;
+
+              const { data: jWaCfg } = await supabase
+                .from("whatsapp_configuracion")
+                .select("id, channel_id_uuid, activo")
+                .eq("activo", true)
+                .maybeSingle();
+              const jApiKey = jWaCfg ? await getWhatsappApiKey(supabase, jWaCfg.id) : null;
+
+              let jSentId: string | null = null;
+              if (jApiKey && jWaCfg?.channel_id_uuid) {
+                const jr = await fetch("https://api.wazzup24.com/v3/message", {
+                  method: "POST",
+                  headers: {
+                    Authorization: `Bearer ${jApiKey}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    channelId: jWaCfg.channel_id_uuid,
+                    chatId,
+                    chatType: "whatsapp",
+                    text: reply,
+                  }),
+                });
+                const jb = await jr.json().catch(() => ({}));
+                jSentId = jb?.messageId || null;
+                logs.push(`jornada_reply_sent=${jSentId || "no_id"}_status=${jr.status}`);
+              } else {
+                logs.push("jornada_no_wa_config");
+              }
+
+              await supabase.from("contact_center_messages").insert({
+                agent_user_id: agentUserId,
+                contact_phone: contactPhone,
+                sender_type: "system",
+                channel: "whatsapp",
+                message_type: "automatic",
+                direction: "outbound",
+                body: reply,
+                status: jSentId ? "sent" : "error",
+                provider: "wazzup",
+                provider_message_id: jSentId,
+                automation_mode: true,
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+                metadata: {
+                  chat_id: chatId,
+                  channel_id: jWaCfg?.channel_id_uuid,
+                  chat_type: "whatsapp",
+                  message_type: "text",
+                  source: "jornada_bot",
+                },
+              });
+
+              logs.push("jornada_gestionado");
+              continue; // El comando no pasa al bot normal
+            }
+          } catch (jErr) {
+            logs.push(`jornada_error=${jErr instanceof Error ? jErr.message : String(jErr)}`);
+          }
+        }
+
         // ── Automatic mode: process inbound through assistant if session active ──
         // Skip pure media placeholders — they carry no extractable data for the assistant
         const MEDIA_PLACEHOLDERS = ["[imagen]", "[documento]", "[audio]", "[video]", "[sticker]", "[voice]"];
