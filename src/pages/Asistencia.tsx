@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { useMoviAuth } from '@/contexts/MoviAuthContext';
 import { Fingerprint, LogIn, LogOut, Loader as Loader2, MapPin, Clock, AlertTriangle, Settings2, Calendar, TreePalm as Palmtree } from 'lucide-react';
 import {
-  getMiPerfil, getEstadoHoy, marcar, getMiHistorial, obtenerUbicacion,
+  getMiPerfil, getEstadoHoy, marcar, getMiHistorial, obtenerUbicacion, getDesfaseServidor, horaServidorTexto,
   getCatalogos, horaMexico, fechaLargaMexico, modalidadLabel, tiempoTranscurrido, getOficinaIdDe,
   getSaldoVacacionesDe, getMisVacaciones, solicitarVacaciones, vacEstadoLabel, vacEstadoBadge,
   type AsistPerfil, type AsistJornada, type MarcajeResult, type Coordenada, type AsistVacSolicitud,
@@ -25,7 +25,8 @@ export default function Asistencia() {
   const [aviso, setAviso] = useState<MarcajeResult | null>(null);
   const [hoyLaboral, setHoyLaboral] = useState<boolean | null>(null);
   const [oficinaId, setOficinaId] = useState<string | null>(null);
-  const [, setTick] = useState(0);
+  const [desfase, setDesfase] = useState(0);
+  const [ahoraMs, setAhoraMs] = useState<number>(() => Date.now());
 
   const [vista, setVista] = useState<'jornada' | 'vacaciones'>('jornada');
   const [saldo, setSaldo] = useState(0);
@@ -55,14 +56,15 @@ export default function Asistencia() {
     let vivo = true;
     (async () => {
       if (!usuarioId) { if (vivo) setLoading(false); return; }
-      const [p, estado, hist, ofi] = await Promise.all([
-        getMiPerfil(), getEstadoHoy(usuarioId), getMiHistorial(usuarioId, 30), getOficinaIdDe(usuarioId),
+      const [p, estado, hist, ofi, df] = await Promise.all([
+        getMiPerfil(), getEstadoHoy(usuarioId), getMiHistorial(usuarioId, 30), getOficinaIdDe(usuarioId), getDesfaseServidor(),
       ]);
       if (!vivo) return;
       setPerfil(p);
       setAbierta(estado.abierta);
       setHistorial(hist);
       setOficinaId(ofi);
+      setDesfase(df);
       if (p) {
         const cat = await getCatalogos();
         if (!vivo) return;
@@ -78,9 +80,9 @@ export default function Asistencia() {
     return () => { vivo = false; };
   }, [usuarioId]);
 
-  // Reloj para "tiempo transcurrido" (evita Date.now() en render).
+  // Reloj de la hora del SERVIDOR (para el reloj visible y "tiempo transcurrido").
   useEffect(() => {
-    const id = setInterval(() => setTick(t => t + 1), 30000);
+    const id = setInterval(() => setAhoraMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -105,9 +107,14 @@ export default function Asistencia() {
   const registrar = async (tipo: 'entrada' | 'salida') => {
     setMarcando(true);
     setAviso(null);
-    // La geolocalización se registra SIEMPRE al marcar (mejor esfuerzo: si el
-    // navegador la niega o tarda, la marca igual se registra sin coordenadas).
+    // La geolocalización se registra SIEMPRE al marcar (la hora y la ubicación las valida el servidor).
     const coords: Coordenada | null = await obtenerUbicacion();
+    // Si el perfil exige ubicación, el servidor rechaza la marca sin coordenadas: avisamos antes de llamar.
+    if (!coords && perfil?.requiere_ubicacion && perfil.modalidad !== 'remoto') {
+      setAviso({ ok: false, error: 'UBICACION_REQUERIDA', mensaje: 'Debes permitir el acceso a tu ubicación para registrar la marca.' });
+      setMarcando(false);
+      return;
+    }
     const res = await marcar(tipo, coords);
     setAviso(res);
     setMarcando(false);
@@ -160,6 +167,9 @@ export default function Asistencia() {
         description="Marca tu entrada y salida"
         icon={Fingerprint}
       >
+        <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-neutral-500 dark:text-white/55 border border-soft dark:border-white/15" title="Hora del servidor (autoritativa)">
+          <Clock className="w-3.5 h-3.5" /> Hora del servidor {horaServidorTexto(ahoraMs + desfase, true)}
+        </span>
         {usuario?.rol === 'Administrador' && (
           <button
             onClick={() => navigate('/asistencia/rrhh')}
@@ -208,7 +218,7 @@ export default function Asistencia() {
                 <div>
                   <p className="text-sm text-neutral-500 dark:text-white/60">Entrada registrada</p>
                   <p className="text-2xl font-semibold text-neutral-900 dark:text-white">{horaMexico(abierta.entrada_at)}
-                    <span className="text-base font-normal text-neutral-500 dark:text-white/60 ml-2">· {tiempoTranscurrido(abierta.entrada_at!)}</span></p>
+                    <span className="text-base font-normal text-neutral-500 dark:text-white/60 ml-2">· {tiempoTranscurrido(abierta.entrada_at!, ahoraMs + desfase)}</span></p>
                 </div>
               </div>
               <button
