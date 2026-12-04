@@ -53,6 +53,23 @@ const VCARDS_SOLO_BETA: DashboardVcard[] = [
   },
 ];
 
+// Tarjetas beta que además son SÓLO para Administrador (la config de asistencia).
+const VCARDS_SOLO_BETA_ADMIN: DashboardVcard[] = [
+  {
+    id: 'solo-beta-asistencia-rrhh',
+    card_key: 'asistencia_rrhh',
+    label: 'Control de Asistencia · RRHH',
+    descripcion: 'Perfiles, vacaciones, incidencias y reportes',
+    route: '/asistencia/rrhh',
+    emoji: '🕒',
+    gradient_from: '#1e3a8a',
+    gradient_to: '#3b82f6',
+    orden: 30,
+    activa: true,
+    icon_key: 'Fingerprint',
+  },
+];
+
 // ── Helpers ─────────────────────────────────────────────────────────────
 
 function getGreeting(): string {
@@ -465,7 +482,11 @@ export default function Dashboard() {
     isVisible(moduleKey, usuario.rol, usuario.oficina_id, usuario.id);
 
   const vcardsEntorno = isBetaHost()
-    ? [...vcards, ...VCARDS_SOLO_BETA].sort((a, b) => a.orden - b.orden)
+    ? [
+        ...vcards,
+        ...VCARDS_SOLO_BETA,
+        ...(usuario.rol === 'Administrador' ? VCARDS_SOLO_BETA_ADMIN : []),
+      ].sort((a, b) => a.orden - b.orden)
     : vcards;
 
   const enabledVcards = vcardsEntorno
