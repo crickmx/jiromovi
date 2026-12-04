@@ -3,24 +3,28 @@ import { PageHeader } from '@/components/ui/page-header';
 import {
   Users, Building2, MapPin, CalendarClock, AlertTriangle, Loader as Loader2,
   ChevronDown, ChevronUp, Plus, Download, CheckCircle2, Search, Fingerprint,
+  TreePalm as Palmtree, Check, X,
 } from 'lucide-react';
 import {
   listEmpleadosAsist, listIncidencias, resolverIncidencia, listJornadasRecientes,
   getCatalogos, horaMexico, fechaLargaMexico, modalidadLabel,
+  listVacacionesSolicitudes, resolverVacacion, guardarSaldoVacaciones,
+  vacEstadoLabel, vacEstadoBadge,
   type EmpleadoAsist, type AsistIncidencia, type AsistJornada, type AsistRazonSocial,
-  type AsistOficina, type AsistJornadaConfig,
+  type AsistOficina, type AsistJornadaConfig, type AsistVacSolicitud, type VacEstado,
 } from '@/lib/asistencia';
 import { supabase } from '@/lib/supabase';
 import { Link } from 'react-router-dom';
 import PerfilAsistenciaTab from '@/components/asistencia/PerfilAsistenciaTab';
 
-type Tab = 'empleados' | 'catalogos' | 'incidencias' | 'jornadas';
+type Tab = 'empleados' | 'catalogos' | 'incidencias' | 'jornadas' | 'vacaciones';
 
 export default function AsistenciaRRHH() {
   const [tab, setTab] = useState<Tab>('empleados');
 
   const tabs: { id: Tab; label: string; icon: typeof Users }[] = [
     { id: 'empleados', label: 'Empleados', icon: Users },
+    { id: 'vacaciones', label: 'Vacaciones', icon: Palmtree },
     { id: 'catalogos', label: 'Catálogos', icon: Building2 },
     { id: 'incidencias', label: 'Incidencias', icon: AlertTriangle },
     { id: 'jornadas', label: 'Jornadas y reportes', icon: CalendarClock },
@@ -54,6 +58,7 @@ export default function AsistenciaRRHH() {
 
       <div className="flex-1 min-h-0">
         {tab === 'empleados' && <TabEmpleados />}
+        {tab === 'vacaciones' && <TabVacaciones />}
         {tab === 'catalogos' && <TabCatalogos />}
         {tab === 'incidencias' && <TabIncidencias />}
         {tab === 'jornadas' && <TabJornadas />}
@@ -368,6 +373,196 @@ function TabJornadas() {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// ── Vacaciones (solicitudes + saldos) ──────────────────────────────────────
+function TabVacaciones() {
+  const [loading, setLoading] = useState(true);
+  const [vista, setVista] = useState<'solicitudes' | 'saldos'>('solicitudes');
+  const [filtro, setFiltro] = useState<VacEstado | ''>('pendiente');
+  const [rows, setRows] = useState<AsistVacSolicitud[]>([]);
+  const [coment, setComent] = useState<Record<string, string>>({});
+  const [proc, setProc] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+
+  const [busca, setBusca] = useState('');
+  const [emps, setEmps] = useState<EmpleadoAsist[]>([]);
+  const [dias, setDias] = useState<Record<string, string>>({});
+
+  const cargar = useCallback(async () => {
+    setRows(await listVacacionesSolicitudes(filtro || undefined));
+    setLoading(false);
+  }, [filtro]);
+
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const data = await listVacacionesSolicitudes(filtro || undefined);
+      if (vivo) { setRows(data); setLoading(false); }
+    })();
+    return () => { vivo = false; };
+  }, [filtro]);
+
+  useEffect(() => {
+    let vivo = true;
+    const t = setTimeout(async () => {
+      const data = await listEmpleadosAsist(busca);
+      if (!vivo) return;
+      setEmps(data);
+      const d: Record<string, string> = {};
+      data.forEach(e => { d[e.id] = String(e.perfil?.dias_vacaciones_disponibles ?? 0); });
+      setDias(d);
+    }, 250);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [busca]);
+
+  const resolver = async (id: string, accion: 'preaprobar' | 'aprobar' | 'rechazar') => {
+    setProc(id); setAviso(null);
+    const res = await resolverVacacion(id, accion, coment[id]);
+    setProc(null);
+    if (!res.ok) { setAviso({ tipo: 'error', texto: res.mensaje ?? res.error ?? 'No se pudo procesar' }); return; }
+    setAviso({ tipo: 'ok', texto: 'Solicitud actualizada.' });
+    await cargar();
+  };
+
+  const guardarSaldo = async (id: string) => {
+    setProc(id); setAviso(null);
+    const res = await guardarSaldoVacaciones(id, Number(dias[id]) || 0);
+    setProc(null);
+    if (!res.ok) { setAviso({ tipo: 'error', texto: res.error ?? 'No se pudo guardar' }); return; }
+    setAviso({ tipo: 'ok', texto: 'Saldo actualizado.' });
+  };
+
+  const rango = (s: AsistVacSolicitud) => `${s.fecha_inicio} → ${s.fecha_fin}`;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2">
+        {(['solicitudes', 'saldos'] as const).map(v => (
+          <button key={v} onClick={() => setVista(v)}
+            className={`px-3 py-1.5 rounded-lg text-sm border transition ${vista === v ? 'bg-accent text-accent-foreground border-accent' : 'border-soft dark:border-white/15 text-neutral-600 dark:text-white/60 hover:bg-neutral-50 dark:hover:bg-white/5'}`}>
+            {v === 'solicitudes' ? 'Solicitudes' : 'Saldos por empleado'}
+          </button>
+        ))}
+      </div>
+
+      {aviso && (
+        <div className={`px-4 py-2.5 rounded-xl text-sm ${aviso.tipo === 'ok' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+          {aviso.texto}
+        </div>
+      )}
+
+      {vista === 'solicitudes' && (
+        <>
+          <div className="flex flex-wrap gap-2">
+            {(['pendiente', 'preaprobado', 'aprobado', 'rechazado', ''] as const).map(f => (
+              <button key={f || 'todas'} onClick={() => setFiltro(f)}
+                className={`px-3 py-1.5 rounded-lg text-sm border transition ${filtro === f ? 'bg-accent text-accent-foreground border-accent' : 'border-soft dark:border-white/15 text-neutral-600 dark:text-white/60 hover:bg-neutral-50 dark:hover:bg-white/5'}`}>
+                {f === '' ? 'Todas' : vacEstadoLabel(f)}
+              </button>
+            ))}
+          </div>
+
+          {loading ? (
+            <div className="flex items-center gap-2 text-neutral-500 dark:text-white/60 py-8"><Loader2 className="w-4 h-4 animate-spin" /> Cargando…</div>
+          ) : (
+            <div className="space-y-3">
+              {rows.length === 0 && <p className="text-neutral-500 dark:text-white/60 py-6 text-center">Sin solicitudes.</p>}
+              {rows.map(s => {
+                const puedeResolver = s.estado === 'pendiente' || s.estado === 'preaprobado';
+                return (
+                  <div key={s.id} className="bg-surface-card dark:bg-white/5 rounded-xl border border-soft dark:border-white/10 p-4">
+                    <div className="flex items-start justify-between gap-4 flex-wrap">
+                      <div className="min-w-0">
+                        <p className="font-medium text-neutral-900 dark:text-white">
+                          {s.usuarios ? `${s.usuarios.nombre} ${s.usuarios.apellidos}` : '—'}
+                        </p>
+                        <p className="text-xs text-neutral-500 dark:text-white/55 mt-0.5">
+                          {rango(s)} · {s.dias_solicitados} día(s){s.motivo ? ` · ${s.motivo}` : ''}
+                        </p>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${vacEstadoBadge(s.estado)}`}>{vacEstadoLabel(s.estado)}</span>
+                    </div>
+
+                    {(s.comentarios_gerente || s.comentarios_administrador) && (
+                      <div className="mt-2 text-xs text-neutral-600 dark:text-white/60 space-y-0.5">
+                        {s.comentarios_gerente && <p><strong>Gerente:</strong> {s.comentarios_gerente}</p>}
+                        {s.comentarios_administrador && <p><strong>Admin:</strong> {s.comentarios_administrador}</p>}
+                      </div>
+                    )}
+
+                    {puedeResolver && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <input
+                          value={coment[s.id] ?? ''} onChange={e => setComent(c => ({ ...c, [s.id]: e.target.value }))}
+                          placeholder="Comentario (opcional)"
+                          className="flex-1 min-w-[180px] px-3 py-2 border border-neutral-300 dark:border-white/15 rounded-xl text-sm bg-surface-card dark:bg-white/5 text-neutral-900 dark:text-white focus:ring-2 focus:ring-accent/40 focus:outline-none"
+                        />
+                        {s.estado === 'pendiente' && (
+                          <button onClick={() => resolver(s.id, 'preaprobar')} disabled={proc === s.id}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
+                            <Check className="w-4 h-4" /> Preaprobar
+                          </button>
+                        )}
+                        <button onClick={() => resolver(s.id, 'aprobar')} disabled={proc === s.id}
+                          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
+                          <Check className="w-4 h-4" /> Autorizar
+                        </button>
+                        <button onClick={() => resolver(s.id, 'rechazar')} disabled={proc === s.id}
+                          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-50">
+                          <X className="w-4 h-4" /> Rechazar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {vista === 'saldos' && (
+        <>
+          <div className="relative max-w-sm w-full">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+            <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar empleado…"
+              className="w-full pl-9 pr-3 py-2 border border-neutral-300 dark:border-white/15 rounded-xl text-sm bg-surface-card dark:bg-white/5 text-neutral-900 dark:text-white focus:ring-2 focus:ring-accent/40 focus:outline-none" />
+          </div>
+          <div className="bg-surface-card dark:bg-white/5 rounded-2xl border border-soft dark:border-white/10 overflow-hidden">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-neutral-500 dark:text-white/55 border-b border-soft dark:border-white/10">
+                  <th className="px-4 py-2 font-medium">Empleado</th>
+                  <th className="px-4 py-2 font-medium">Días disponibles</th>
+                  <th className="px-4 py-2 font-medium"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {emps.length === 0 && <tr><td colSpan={3} className="px-4 py-6 text-center text-neutral-500 dark:text-white/55">Sin empleados.</td></tr>}
+                {emps.map(e => (
+                  <tr key={e.id} className="border-b border-soft/60 dark:border-white/5">
+                    <td className="px-4 py-2 text-neutral-800 dark:text-white/80">{e.nombre} {e.apellidos}</td>
+                    <td className="px-4 py-2">
+                      <input type="number" min={0} max={365} value={dias[e.id] ?? '0'}
+                        onChange={ev => setDias(d => ({ ...d, [e.id]: ev.target.value }))}
+                        className="w-24 px-3 py-1.5 border border-neutral-300 dark:border-white/15 rounded-lg text-sm bg-surface-card dark:bg-white/5 text-neutral-900 dark:text-white focus:ring-2 focus:ring-accent/40 focus:outline-none" />
+                    </td>
+                    <td className="px-4 py-2">
+                      <button onClick={() => guardarSaldo(e.id)} disabled={proc === e.id}
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium bg-accent text-accent-foreground hover:bg-accent-hover disabled:opacity-50">
+                        Guardar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </div>
   );
 }

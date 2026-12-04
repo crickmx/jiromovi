@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Loader as Loader2, Save, Fingerprint, Clock } from 'lucide-react';
+import { Loader as Loader2, Save, Fingerprint, Clock, TreePalm as Palmtree } from 'lucide-react';
 import {
-  getCatalogos, getPerfilDe, guardarPerfil,
+  getCatalogos, getPerfilDe, guardarPerfil, getSaldoVacacionesDe, guardarSaldoVacaciones,
   type AsistRazonSocial, type AsistOficina, type AsistJornadaConfig, type Modalidad,
 } from '@/lib/asistencia';
 
@@ -32,12 +32,19 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
   const [radio, setRadio] = useState('150');
   const [notas, setNotas] = useState('');
 
+  const [saldoVac, setSaldoVac] = useState('0');
+  const [guardandoSaldo, setGuardandoSaldo] = useState(false);
+  const [msgSaldo, setMsgSaldo] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+
   useEffect(() => {
     let vivo = true;
     (async () => {
-      const [cat, perfil] = await Promise.all([getCatalogos(), getPerfilDe(usuarioId)]);
+      const [cat, perfil, saldo] = await Promise.all([
+        getCatalogos(), getPerfilDe(usuarioId), getSaldoVacacionesDe(usuarioId),
+      ]);
       if (!vivo) return;
       setRazones(cat.razones); setOficinas(cat.oficinas); setJornada(cat.jornada);
+      setSaldoVac(String(saldo));
       if (perfil) {
         setActivo(perfil.activo);
         setRazonSocialId(perfil.razon_social_id ?? '');
@@ -68,6 +75,15 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
     setSaving(false);
     if (!res.ok) { setMsg({ tipo: 'error', texto: 'No se pudo guardar: ' + (res.error ?? 'error') }); return; }
     setMsg({ tipo: 'ok', texto: activo ? 'Perfil guardado y módulo activado para este usuario.' : 'Perfil guardado (módulo desactivado).' });
+    onSaved?.();
+  };
+
+  const guardarVacaciones = async () => {
+    setGuardandoSaldo(true); setMsgSaldo(null);
+    const res = await guardarSaldoVacaciones(usuarioId, Number(saldoVac) || 0);
+    setGuardandoSaldo(false);
+    if (!res.ok) { setMsgSaldo({ tipo: 'error', texto: 'No se pudo guardar: ' + (res.error ?? 'error') }); return; }
+    setMsgSaldo({ tipo: 'ok', texto: 'Días de vacaciones actualizados.' });
     onSaved?.();
   };
 
@@ -170,7 +186,40 @@ export default function PerfilAsistenciaTab({ usuarioId, onSaved }: Props) {
         </div>
       </div>
 
+      {/* Vacaciones — saldo dentro del mismo expediente laboral del módulo */}
+      <div className="rounded-xl border border-soft dark:border-white/10 bg-neutral-50 dark:bg-white/5 p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Palmtree className="w-4 h-4 text-accent" />
+          <p className="font-medium text-neutral-900 dark:text-white">Vacaciones</p>
+        </div>
+        <p className="text-sm text-neutral-500 dark:text-white/60">
+          Días disponibles del empleado. Las solicitudes y aprobaciones se gestionan en
+          <span className="font-medium"> Asistencia · RRHH → Vacaciones</span>.
+        </p>
+        <div className="flex items-end gap-3">
+          <div>
+            <label className={labelCls}>Días disponibles</label>
+            <input className={inputCls} type="number" min={0} max={365} value={saldoVac} onChange={e => setSaldoVac(e.target.value)} />
+          </div>
+          <button
+            type="button"
+            onClick={guardarVacaciones}
+            disabled={guardandoSaldo}
+            className="flex items-center gap-2 px-4 py-2 border border-accent text-accent-ink rounded-xl text-sm font-medium hover:bg-accent/5 disabled:opacity-60 transition-colors"
+          >
+            {guardandoSaldo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            {guardandoSaldo ? 'Guardando…' : 'Guardar días'}
+          </button>
+        </div>
+        {msgSaldo && (
+          <div className={`px-4 py-2 rounded-lg text-sm font-medium ${msgSaldo.tipo === 'ok' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+            {msgSaldo.texto}
+          </div>
+        )}
+      </div>
+
       <button
+        type="button"
         onClick={guardar}
         disabled={saving}
         className="flex items-center gap-2 px-5 py-2.5 bg-accent text-accent-foreground rounded-xl text-sm font-medium hover:bg-accent-hover disabled:opacity-60 transition-colors"

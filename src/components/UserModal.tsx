@@ -6,12 +6,13 @@ import { PaymentFields } from './PaymentFields';
 import { BaseModal } from './BaseModal';
 import { ImageUploader } from './ImageUploader';
 import { ExpedienteSection } from './ExpedienteSection';
-import { User, Mail, Phone, Building2, Image, FileText, Calendar, Smartphone, Laptop, Palette, Shield, Send, CheckCircle, MapPin, Link2, Search, X, Loader2, TriangleAlert } from 'lucide-react';
+import { User, Mail, Phone, Building2, Image, FileText, Calendar, Smartphone, Laptop, Palette, Shield, Send, CheckCircle, MapPin, Link2, Search, X, Loader2, TriangleAlert, Fingerprint } from 'lucide-react';
 import type { Database } from '../lib/database.types';
 import { quienOcupaCorreo, liberarCorreoOcupado, dejarSolicitudAlta, nombreDeOcupante } from '../lib/correoOcupado';
 import UbicacionPicker, { type UbicacionValue } from './ubicacion/UbicacionPicker';
 import { useRoles } from '../hooks/useRoles';
 import AgentTramiteTeamsSection from './tramites/AgentTramiteTeamsSection';
+import PerfilAsistenciaTab from './asistencia/PerfilAsistenciaTab';
 import {
   searchSicasVendors,
   getSicasVendorByVendId,
@@ -1638,6 +1639,26 @@ export function UserModal({ user, onClose, onSave, lockRoleToAgente = false }: U
                   Rango permitido: 0 - 50 días
                 </p>
               </div>
+            </div>
+
+            {/* Control de Asistencia — perfil laboral del usuario.
+                Reutiliza el MISMO editor que el expediente (PerfilAsistenciaTab):
+                activo/razón social/modalidad/sede/horario/radio/WhatsApp. */}
+            <div className="border border-soft rounded-2xl p-4">
+              <h3 className="text-sm font-semibold text-neutral-900 mb-1 flex items-center gap-2">
+                <Fingerprint className="w-4 h-4 text-neutral-600" />
+                Control de Asistencia
+              </h3>
+              <p className="text-xs text-neutral-600 mb-4">
+                Activa el módulo para este usuario y define su información laboral: razón social empleadora,
+                modalidad, sede, jornada, radio y WhatsApp. Es el mismo perfil que administra el panel de
+                Asistencia · RRHH.
+              </p>
+              {user ? (
+                <PerfilAsistenciaTab usuarioId={user.id} />
+              ) : (
+                <p className="text-sm text-neutral-500 italic">Disponible después de crear el usuario.</p>
+              )}
             </div>
 
             {puedeAsignarEquiposTramite && (

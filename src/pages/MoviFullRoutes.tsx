@@ -76,7 +76,6 @@ const ComisionesUploadNuevo = lazy(() => import('./ComisionesUploadNuevo'));
 const ComisionesPrepararLote = lazy(() => import('./ComisionesPrepararLote'));
 const ComisionesLote = lazy(() => import('./ComisionesLote'));
 const EspacioJiro = lazy(() => import('./EspacioJiro'));
-const Vacaciones = lazy(() => import('./Vacaciones'));
 const AccesosNacional = lazy(() => import('./AccesosNacional'));
 
 // Mercadotecnia
@@ -285,7 +284,7 @@ export default function MoviFullRoutes({ landingEnRaiz = false }: { landingEnRai
 
           {/* Operaciones */}
           <Route path="/espacio-jiro" element={<ProtectedRoute><EspacioJiro /></ProtectedRoute>} />
-          <Route path="/vacaciones" element={<ProtectedRoute><Vacaciones /></ProtectedRoute>} />
+          <Route path="/vacaciones" element={<Navigate to="/asistencia" replace />} />
           <Route path="/accesos-nacional" element={<ProtectedRoute><AccesosNacional /></ProtectedRoute>} />
 
           {/* Mercadotecnia */}

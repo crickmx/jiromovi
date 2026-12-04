@@ -144,12 +144,12 @@ export async function guardarPerfil(payload: {
 export interface EmpleadoAsist {
   id: string; nombre: string; apellidos: string; rol: string; puesto: string | null;
   oficina_id: string | null; activo: boolean;
-  perfil: { activo: boolean; modalidad: Modalidad } | null;
+  perfil: { activo: boolean; modalidad: Modalidad; dias_vacaciones_disponibles?: number } | null;
 }
 
 export async function listEmpleadosAsist(filtro = ''): Promise<EmpleadoAsist[]> {
   let q = supabase.from('usuarios')
-    .select('id,nombre,apellidos,rol,puesto,oficina_id,activo, asist_perfiles(activo,modalidad)')
+    .select('id,nombre,apellidos,rol,puesto,oficina_id,activo, asist_perfiles(activo,modalidad,dias_vacaciones_disponibles)')
     .in('rol', ['Empleado', 'Gerente']).eq('activo', true).order('nombre').limit(500);
   if (filtro.trim()) q = q.or(`nombre.ilike.%${filtro}%,apellidos.ilike.%${filtro}%`);
   const { data } = await q;
@@ -214,4 +214,89 @@ export function tiempoTranscurrido(desdeISO: string): string {
   const min = Math.max(0, Math.floor((Date.now() - new Date(desdeISO).getTime()) / 60000));
   const h = Math.floor(min / 60); const m = min % 60;
   return h > 0 ? `${h} h ${m} min` : `${m} min`;
+}
+
+// ── Vacaciones (viven DENTRO del módulo de asistencia) ─────────────────────
+// Saldo: asist_perfiles.dias_vacaciones_disponibles
+// Solicitudes: asist_vacaciones_solicitudes (flujo Empleado → Gerente → RRHH)
+export type VacEstado = 'pendiente' | 'preaprobado' | 'aprobado' | 'rechazado' | 'cancelado';
+
+export interface AsistVacSolicitud {
+  id: string; usuario_id: string; fecha_inicio: string; fecha_fin: string;
+  dias_solicitados: number; motivo: string | null; estado: VacEstado;
+  gerente_id: string | null; administrador_id: string | null;
+  comentarios_gerente: string | null; comentarios_administrador: string | null;
+  created_at: string; updated_at: string;
+  usuarios?: { nombre: string; apellidos: string } | null;
+}
+
+export async function getSaldoVacacionesDe(usuarioId: string): Promise<number> {
+  const { data } = await supabase.from('asist_perfiles')
+    .select('dias_vacaciones_disponibles').eq('usuario_id', usuarioId).maybeSingle();
+  return (data as { dias_vacaciones_disponibles: number } | null)?.dias_vacaciones_disponibles ?? 0;
+}
+
+export async function getMisVacaciones(usuarioId: string, limit = 60): Promise<AsistVacSolicitud[]> {
+  const { data } = await supabase.from('asist_vacaciones_solicitudes')
+    .select('*').eq('usuario_id', usuarioId).order('created_at', { ascending: false }).limit(limit);
+  return (data ?? []) as AsistVacSolicitud[];
+}
+
+export async function listVacacionesSolicitudes(estado?: VacEstado | ''): Promise<AsistVacSolicitud[]> {
+  let q = supabase.from('asist_vacaciones_solicitudes')
+    .select('*, usuarios!asist_vacaciones_solicitudes_usuario_id_fkey(nombre,apellidos)')
+    .order('created_at', { ascending: false }).limit(300);
+  if (estado) q = q.eq('estado', estado);
+  const { data, error } = await q;
+  if (error) {
+    const { data: d2 } = await supabase.from('asist_vacaciones_solicitudes')
+      .select('*').order('created_at', { ascending: false }).limit(300);
+    return (d2 ?? []) as AsistVacSolicitud[];
+  }
+  return (data ?? []) as AsistVacSolicitud[];
+}
+
+export async function solicitarVacaciones(
+  fechaInicio: string, fechaFin: string, motivo?: string,
+): Promise<{ ok: boolean; error?: string; mensaje?: string; dias?: number }> {
+  const { data, error } = await supabase.rpc('asist_vac_solicitar', {
+    p_fecha_inicio: fechaInicio, p_fecha_fin: fechaFin, p_motivo: motivo || null,
+  });
+  if (error) return { ok: false, error: 'RPC', mensaje: error.message };
+  return (data as { ok: boolean; error?: string; mensaje?: string; dias?: number }) ?? { ok: false, error: 'VACIO' };
+}
+
+export async function resolverVacacion(
+  id: string, accion: 'preaprobar' | 'aprobar' | 'rechazar' | 'cancelar', comentario?: string,
+): Promise<{ ok: boolean; error?: string; mensaje?: string }> {
+  const { data, error } = await supabase.rpc('asist_vac_resolver', {
+    p_id: id, p_accion: accion, p_comentario: comentario || null,
+  });
+  if (error) return { ok: false, error: 'RPC', mensaje: error.message };
+  return (data as { ok: boolean; error?: string; mensaje?: string }) ?? { ok: false, error: 'VACIO' };
+}
+
+export async function guardarSaldoVacaciones(usuarioId: string, dias: number): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase.rpc('asist_vac_guardar_saldo', { p_usuario_id: usuarioId, p_dias: dias });
+  if (error) return { ok: false, error: error.message };
+  return (data as { ok: boolean; error?: string }) ?? { ok: false, error: 'VACIO' };
+}
+
+export function vacEstadoLabel(e: VacEstado | string): string {
+  const map: Record<string, string> = {
+    pendiente: 'Pendiente', preaprobado: 'Preaprobado', aprobado: 'Aprobado',
+    rechazado: 'Rechazado', cancelado: 'Cancelado',
+  };
+  return map[e] ?? e;
+}
+
+export function vacEstadoBadge(e: VacEstado | string): string {
+  const map: Record<string, string> = {
+    pendiente: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',
+    preaprobado: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',
+    aprobado: 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-400',
+    rechazado: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400',
+    cancelado: 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-white/50',
+  };
+  return map[e] ?? 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-white/50';
 }
