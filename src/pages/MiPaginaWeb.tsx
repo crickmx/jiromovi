@@ -19,6 +19,7 @@ import {
 } from '../lib/webPagesTypes';
 import PublicWebPagePreview from '../components/webPages/PublicWebPagePreview';
 import { getDisplayName } from '../lib/utils';
+import { nombrePropio } from '../lib/nombrePropio';
 import { supabase } from '../lib/supabase';
 
 interface FormTemplate {
@@ -65,6 +66,11 @@ export default function MiPaginaWeb() {
   const [featuredOrder, setFeaturedOrder] = useState<string[]>([]);
   const [calendarOptions, setCalendarOptions] = useState<CalendarBlockOption[]>([]);
   const [visibleCalendarIds, setVisibleCalendarIds] = useState<string[]>([]);
+  // Contacto comercial de la página pública (se edita en Mi Marca). Vacío = usa el laboral.
+  const [brandingContact, setBrandingContact] = useState<{ email: string | null; whatsapp: string | null }>({
+    email: null,
+    whatsapp: null
+  });
 
   const [config, setConfig] = useState<UserWebPageConfig>({
     primary_color: DEFAULT_COLORS.primary,
@@ -83,7 +89,7 @@ export default function MiPaginaWeb() {
     if (!user?.id) return;
 
     try {
-      const [insurersData, existingConfig, templatesData, featuredData, officeData, agendaData, blockData] = await Promise.all([
+      const [insurersData, existingConfig, templatesData, featuredData, officeData, agendaData, blockData, brandingData] = await Promise.all([
         getActiveInsurers(),
         getUserWebPageConfig(user.id),
         supabase
@@ -112,10 +118,15 @@ export default function MiPaginaWeb() {
           .select('event_type_id')
           .eq('user_id', user.id)
           .eq('is_visible', true)
-          .order('display_order')
+          .order('display_order'),
+        getUserWebPageBranding(user.id)
       ]);
 
       setInsurers(insurersData);
+      setBrandingContact({
+        email: brandingData?.email_comercial ?? null,
+        whatsapp: brandingData?.whatsapp_comercial ?? null
+      });
 
       if (existingConfig) {
         setConfig({ ...existingConfig, is_published: true });
@@ -552,9 +563,9 @@ export default function MiPaginaWeb() {
                   formLinks={previewFormLinks}
                   calendarBlocks={calendarOptions.filter(item => visibleCalendarIds.includes(item.id))}
                   userData={{
-                    name: getDisplayName(usuario),
-                    email: usuario?.email_laboral || '',
-                    phone: usuario?.celular_laboral || '',
+                    name: nombrePropio(getDisplayName(usuario)),
+                    email: brandingContact.email || usuario?.email_laboral || '',
+                    phone: brandingContact.whatsapp || usuario?.celular_laboral || '',
                     photo_url: usuario?.imagen_perfil_url || null,
                     logo_url: usuario?.mi_logotipo_url || null,
                     office_name: usuario?.oficina?.nombre || '',
