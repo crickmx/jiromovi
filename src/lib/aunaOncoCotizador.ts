@@ -343,7 +343,7 @@ export const RED_PROVEEDORES_URL = 'https://www.aunaseguros.com.mx/buscador-de-p
 
 /** Leyenda que sustituye la lista de hospitales: la red es dinámica y se consulta en la web. */
 export const RED_PROVEEDORES_LEYENDA =
-  'La red cerrada de proveedores de Auna es dinámica y se actualiza periódicamente. Consulta la lista vigente de hospitales y médicos en línea: www.aunaseguros.com.mx » Buscador de Proveedores » Auna Oncosalud.';
+  'La red cerrada de proveedores de Auna es dinámica y se actualiza periódicamente. Consulta la lista vigente de hospitales y médicos en línea en www.aunaseguros.com.mx » Buscador de Proveedores » Auna Oncosalud, y en auna.org/mx/oncosalud.';
 
 /** "Información a considerar para realizar el cálculo (leerlo antes de compartir)". */
 export const INFO_CALCULO = [
