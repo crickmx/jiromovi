@@ -13,6 +13,7 @@ import {
   PRODUCTO,
   CLAVE_AGENTE,
   RECARGO_MENSUAL,
+  RED_PROVEEDORES_LEYENDA,
   VIGENCIA_TARIFAS,
   type ResultadoCotizacion,
 } from './aunaOncoCotizador';
@@ -472,11 +473,7 @@ export async function generarPdfAunaOnco(datos: DatosPdf): Promise<Blob> {
     y += 2;
   };
 
-  bloque('Red cerrada de proveedores', [
-    '• Doctors Hospital Auna (DH). C. Ecuador 2331, Balcones de Galerías, 64620 Monterrey, N.L.',
-    '• Doctors Hospital East Auna (DHE). Av. Prol. Francisco I. Madero 6060, Libertad, 67130 Guadalupe, N.L.',
-    '• OCA Hospital Auna - Organización Clínica América (OCAH). Pino Suárez No. 645, Col. Centro, Monterrey, N.L., C.P. 64000',
-  ]);
+  bloque('Red cerrada de proveedores', [RED_PROVEEDORES_LEYENDA]);
   bloque('Definiciones', [
     'Periodo de carencia: 180 días desde el inicio de vigencia antes de que entren en vigor las coberturas. Lo diagnosticado durante ese periodo no queda cubierto.',
     'Deducible y copago: $0 y 0% en red cerrada para el plan cotizado. No aplica deducible en la renovación anual.',
