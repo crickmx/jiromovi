@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,15 +8,114 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
+// ===== Guardia de autenticación MOVI =====
+// Esta guarda EXISTE en la version desplegada pero nunca se habia commiteado: un
+// `functions deploy` desde `main` la borraba y dejaba la funcion invocable por
+// cualquiera desde Internet (el gateway de este proyecto no exige ni `apikey` en
+// las funciones sin verify_jwt). Se recupero del bundle desplegado el 30-nov-2026
+// y se trae aqui para que el deploy no la vuelva a perder.
+//
+// Uso, al inicio del handler (despues de OPTIONS):
+//   const __denied = await __moviGuard(req, { roles: [...], allowService: true });
+//   if (__denied) return __denied;
+// roles: valores de `usuarios.rol` permitidos para llamadas con sesion ([] = ninguna).
+// allowService: acepta llamadas internas (cron/SQL/otras funciones) con la service
+//   key legacy (== SUPABASE_SERVICE_ROLE_KEY) o con una llave `sb_secret_` valida
+//   (se valida contra /auth/v1/admin y se cachea en memoria).
+const __moviOkSecrets = new Set<string>();
+
+async function __moviGuard(
+  req: Request,
+  opts: { roles: string[]; allowService?: boolean },
+): Promise<Response | null> {
+  const h = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Content-Type": "application/json",
+  };
+  const deny = (status: number, msg: string) =>
+    new Response(JSON.stringify({ success: false, error: msg }), { status, headers: h });
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  const apikeyHdr = (req.headers.get("apikey") ?? "").trim();
+
+  if (opts.allowService) {
+    for (const k of [bearer, apikeyHdr]) {
+      if (!k) continue;
+      if (legacyService && k === legacyService) return null;
+      if (k.startsWith("sb_secret_")) {
+        if (__moviOkSecrets.has(k)) return null;
+        const r = await fetch(`${url}/auth/v1/admin/users?per_page=1`, { headers: { apikey: k } });
+        await r.body?.cancel();
+        if (r.ok) {
+          __moviOkSecrets.add(k);
+          return null;
+        }
+      }
+    }
+    // El gateway convierte las llaves sb_secret_ en un JWT temporal con
+    // role=service_role. Se valida la firma pidiendole a Auth un endpoint de admin.
+    if (bearer.startsWith("eyJ")) {
+      let role = "";
+      try {
+        const b64 = bearer.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        role = JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)))?.role ?? "";
+      } catch { /* no es JWT */ }
+      if (role === "service_role") {
+        if (__moviOkSecrets.has(bearer)) return null;
+        const r = await fetch(`${url}/auth/v1/admin/users?per_page=1`, {
+          headers: { Authorization: `Bearer ${bearer}`, apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? bearer },
+        });
+        await r.body?.cancel();
+        if (r.ok) {
+          __moviOkSecrets.add(bearer);
+          return null;
+        }
+      }
+    }
+  }
+
+  if (!bearer || !bearer.startsWith("eyJ")) return deny(401, "No autenticado");
+  if (opts.roles.length === 0) return deny(403, "No autorizado");
+
+  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? legacyService;
+  const ur = await fetch(`${url}/auth/v1/user`, {
+    headers: { Authorization: `Bearer ${bearer}`, apikey: anon },
+  });
+  if (!ur.ok) {
+    await ur.body?.cancel();
+    return deny(401, "No autenticado");
+  }
+  const user = await ur.json();
+  if (!user?.id) return deny(401, "No autenticado");
+
+  const q = await fetch(
+    `${url}/rest/v1/usuarios?id=eq.${encodeURIComponent(user.id)}&select=rol,activo,is_deleted`,
+    { headers: { Authorization: `Bearer ${legacyService}`, apikey: legacyService } },
+  );
+  const rows = q.ok ? await q.json() : [];
+  const me = Array.isArray(rows) ? rows[0] : null;
+  if (!me || me.activo === false || me.is_deleted === true || !opts.roles.includes(me.rol)) {
+    return deny(403, "No autorizado");
+  }
+  return null;
+}
+// ===== fin guardia =====
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
   }
 
+  const __denied = await __moviGuard(req, { roles: ["Administrador"], allowService: true });
+  if (__denied) return __denied;
+
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    const openaiKey = iaKey();
     const supabase = createClient(supabaseUrl, supabaseServiceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
@@ -168,14 +268,14 @@ INSTRUCCIONES:
 La confianza debe ser un número entre 0 y 1. Solo asigna robot si la confianza es > 0.6.`;
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: iaModeloTexto(),
         messages: [{ role: "user", content: prompt }],
         temperature: 0.1,
         max_tokens: 200,

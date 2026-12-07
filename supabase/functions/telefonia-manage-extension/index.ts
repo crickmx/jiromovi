@@ -1,25 +1,25 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  pbxWith,
+  pbxCreateExtension,
+  pbxUpdateExtension,
+  pbxFindByNumber,
+  generarPasswordPBX,
+} from "../_shared/yeastarPbx.ts";
+
+// Alta / edición de una extensión en el conmutador y su registro en la base de
+// MOVI. El acceso al PBX vive en `_shared/yeastarPbx.ts` (TCP+TLS crudo y API
+// v1.0 con sesión `websession`): la OpenAPI está denegada para este usuario y
+// `fetch` no acepta la cadena X.509 v1 del conmutador.
+//
+// Guardia: sesión de Administrador activo.
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "Content-Type, Authorization, X-Client-Info, Apikey",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+  "Content-Type": "application/json",
 };
-
-// Skip TLS verification for self-signed PBX certificate
-// @ts-ignore Deno unstable API
-const unsafeHttpClient = Deno.createHttpClient({
-  caCerts: [],
-  // @ts-ignore required for self-signed cert on PBX IP
-  unsafelyIgnoreCertificateErrors: true,
-});
-
-function pbxFetch(url: string, init?: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, // @ts-ignore Deno client option
-    client: unsafeHttpClient } as RequestInit);
-}
 
 interface ManageExtensionPayload {
   action: "create" | "update";
@@ -32,43 +32,33 @@ interface ManageExtensionPayload {
   user_password?: string;
 }
 
+function jsonOk(data: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(data), { status: 200, headers: corsHeaders });
+}
+function jsonError(message: string, status: number): Response {
+  return new Response(JSON.stringify({ error: message }), { status, headers: corsHeaders });
+}
+
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { status: 200, headers: corsHeaders });
-  }
+  if (req.method === "OPTIONS") return new Response(null, { status: 200, headers: corsHeaders });
 
   try {
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) {
-      return jsonError("No authorization header", 401);
-    }
-
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-
-    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-
-    const {
-      data: { user },
-      error: authError,
-    } = await userClient.auth.getUser();
-    if (authError || !user) {
-      return jsonError("Invalid token", 401);
-    }
-
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
-    const { data: usuario, error: userError } = await adminClient
-      .from("usuarios")
-      .select("id, rol")
-      .eq("id", user.id)
-      .single();
 
-    if (userError || !usuario) {
-      return jsonError("User not found in system", 403);
-    }
+    // ── Autorización ────────────────────────────────────────────────────────
+    const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+    if (!jwt) return jsonError("No authorization header", 401);
+    const { data: authData, error: authError } = await adminClient.auth.getUser(jwt);
+    if (authError || !authData?.user) return jsonError("Invalid token", 401);
+
+    const { data: usuario } = await adminClient
+      .from("usuarios")
+      .select("id, rol, activo, is_deleted")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+    if (!usuario) return jsonError("User not found in system", 403);
     if (!["admin", "administrador"].includes(usuario.rol?.toLowerCase())) {
       return jsonError("Insufficient permissions", 403);
     }
@@ -77,19 +67,21 @@ Deno.serve(async (req: Request) => {
     if (!payload.action || !payload.usuario_id || !payload.extension) {
       return jsonError("Missing required fields: action, usuario_id, extension", 400);
     }
+    if (!["create", "update"].includes(payload.action)) {
+      return jsonError("action debe ser 'create' o 'update'", 400);
+    }
     if (!payload.first_name || !payload.last_name) {
       return jsonError("Missing required fields: first_name, last_name", 400);
     }
 
     const { data: configRow } = await adminClient
       .from("telefonia_config")
-      .select("api_mode, oauth_token, oauth_token_expires_at")
+      .select("api_mode")
       .limit(1)
       .maybeSingle();
-
     const apiMode = configRow?.api_mode || "mock";
 
-    let pbxResult: { success: boolean; yeastarId?: string; message: string };
+    let pbxResult: { success: boolean; yeastarId?: string; message: string; userPassword?: string };
 
     if (apiMode === "mock") {
       pbxResult = {
@@ -98,53 +90,46 @@ Deno.serve(async (req: Request) => {
         message: `[MOCK] Extension ${payload.extension} ${payload.action === "create" ? "created" : "updated"}`,
       };
     } else {
-      const pbxUrl = Deno.env.get("YEASTAR_PBX_URL");
-      const clientId = Deno.env.get("YEASTAR_CLIENT_ID");
-      const clientSecret = Deno.env.get("YEASTAR_CLIENT_SECRET");
-
-      if (!pbxUrl || !clientId || !clientSecret) {
-        return jsonError("PBX credentials not configured", 500);
-      }
-
-      const accessToken = await getCachedOAuthToken(adminClient, pbxUrl, clientId, clientSecret, configRow);
-
-      const pbxPayload: Record<string, unknown> = {
+      const generado = !payload.user_password;
+      const body: Record<string, unknown> = {
+        type: "SIP",
         number: payload.extension,
-        first_name: payload.first_name,
-        last_name: payload.last_name,
+        caller_id: `${payload.first_name} ${payload.last_name}`.trim(),
+        presence_status: "available",
+        user_password: payload.user_password || generarPasswordPBX(),
       };
-      if (payload.email_addr) pbxPayload.email_addr = payload.email_addr;
-      if (payload.mobile_number) pbxPayload.mobile_number = payload.mobile_number;
-      if (payload.user_password) pbxPayload.user_password = payload.user_password;
+      if (payload.email_addr) body.email_addr = payload.email_addr;
+      if (payload.mobile_number) body.mobile_number = payload.mobile_number;
 
-      const endpoint = payload.action === "create"
-        ? `${pbxUrl}/openapi/v1.0/extension/add`
-        : `${pbxUrl}/openapi/v1.0/extension/edit`;
-
-      const res = await pbxFetch(endpoint, {
-        method: payload.action === "create" ? "POST" : "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(pbxPayload),
+      const r = await pbxWith(async (sid) => {
+        const actual = await pbxFindByNumber(sid, payload.extension);
+        if (payload.action === "create") {
+          if (actual) return { dup: true as const, res: null };
+          return { dup: false as const, res: await pbxCreateExtension(sid, body) };
+        }
+        if (!actual?.id) return { missing: true as const, res: null };
+        return { missing: false as const, res: await pbxUpdateExtension(sid, { ...body, id: actual.id }) };
       });
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(
-          `PBX ${payload.action} failed: ${(err as any).message || res.status}`
+      if (r.dup) return jsonError(`La extensión ${payload.extension} ya existe en el conmutador`, 409);
+      if (r.missing) return jsonError(`La extensión ${payload.extension} no existe en el conmutador`, 404);
+      if (r.res!.errcode !== 0) {
+        return jsonError(
+          `El conmutador rechazó la operación: ${r.res!.errcode} ${r.res!.errmsg ?? ""}`.trim(),
+          502,
         );
       }
 
-      const data = await res.json();
+      const newId = (r.res!.json?.id ?? (r.res!.json?.data as any)?.id ?? null) as number | null;
       pbxResult = {
         success: true,
-        yeastarId: data.id || undefined,
+        yeastarId: newId ? String(newId) : undefined,
         message: `Extension ${payload.extension} ${payload.action === "create" ? "created" : "updated"} in PBX`,
+        ...(payload.action === "create" && generado ? { userPassword: String(body.user_password) } : {}),
       };
     }
 
+    // ── Registro local (mismo comportamiento que la versión anterior) ───────
     const { data: existingAssignment } = await adminClient
       .from("telefonia_usuarios")
       .select("id")
@@ -191,72 +176,11 @@ Deno.serve(async (req: Request) => {
       success: true,
       message: pbxResult.message,
       yeastar_id: pbxResult.yeastarId || null,
+      ...(pbxResult.userPassword
+        ? { user_password: pbxResult.userPassword, nota: "Contraseña generada automáticamente" }
+        : {}),
     });
-  } catch (err: any) {
-    return jsonError(err.message || "Internal error", 500);
+  } catch (err: unknown) {
+    return jsonError((err as Error)?.message || "Internal error", 500);
   }
 });
-
-async function getCachedOAuthToken(
-  adminClient: any,
-  pbxUrl: string,
-  clientId: string,
-  clientSecret: string,
-  configRow: any
-): Promise<string> {
-  const now = new Date();
-  const bufferMs = 60_000;
-
-  if (configRow?.oauth_token && configRow?.oauth_token_expires_at) {
-    const expiresAt = new Date(configRow.oauth_token_expires_at);
-    if (expiresAt.getTime() - bufferMs > now.getTime()) {
-      return configRow.oauth_token;
-    }
-  }
-
-  const res = await pbxFetch(`${pbxUrl}/openapi/v1.0/get_token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: "client_credentials",
-    }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`PBX OAuth authentication failed: HTTP ${res.status}`);
-  }
-
-  const data = await res.json();
-  if (!data.access_token) {
-    throw new Error("PBX OAuth authentication failed: no access_token returned");
-  }
-
-  const expiresInSeconds = data.expires_in || 1800;
-  const expiresAt = new Date(now.getTime() + expiresInSeconds * 1000);
-
-  await adminClient
-    .from("telefonia_config")
-    .update({
-      oauth_token: data.access_token,
-      oauth_token_expires_at: expiresAt.toISOString(),
-    })
-    .not("id", "is", null);
-
-  return data.access_token;
-}
-
-function jsonOk(data: Record<string, unknown>): Response {
-  return new Response(JSON.stringify(data), {
-    status: 200,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
-
-function jsonError(message: string, status: number): Response {
-  return new Response(JSON.stringify({ error: message }), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}

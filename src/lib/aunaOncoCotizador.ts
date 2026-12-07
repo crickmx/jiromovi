@@ -339,6 +339,12 @@ export const NOTAS_REFERENCIA = [
 export const AVISO_PRIVACIDAD =
   'Auna Seguros, S.A., con domicilio en Av. Insurgentes Sur 1458, pisos 19 y 20, Colonia Actipan, Alcaldía Benito Juárez, C.P. 03230, Ciudad de México, utilizó los datos personales exclusivamente para generar el precio de referencia solicitado. Para más información acerca del tratamiento y de los derechos que puede hacer valer, Usted puede acceder al aviso de privacidad integral en https://www.aunaseguros.com.mx/';
 
+export const RED_PROVEEDORES_URL = 'https://www.aunaseguros.com.mx/buscador-de-proveedores';
+
+/** Leyenda que sustituye la lista de hospitales: la red es dinámica y se consulta en la web. */
+export const RED_PROVEEDORES_LEYENDA =
+  'La red cerrada de proveedores de Auna es dinámica y se actualiza periódicamente. Consulta la lista vigente de hospitales y médicos en línea en www.aunaseguros.com.mx » Buscador de Proveedores » Auna Oncosalud, y en auna.org/mx/oncosalud.';
+
 /** "Información a considerar para realizar el cálculo (leerlo antes de compartir)". */
 export const INFO_CALCULO = [
   'Recargo por pago mensual: 9.5%, aplicado sobre la prima base de cada asegurado (titular y dependientes), no sobre el total consolidado.',

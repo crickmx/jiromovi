@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,11 +23,11 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    const openaiKey = iaKey();
 
     if (!openaiKey) {
       return new Response(
-        JSON.stringify({ error: "OPENAI_API_KEY not configured" }),
+        JSON.stringify({ error: "No hay llave de IA configurada (OPENROUTER_API_KEY ni OPENAI_API_KEY)" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -319,14 +320,14 @@ async function indexItem(supabase: any, openaiKey: string, item: any, job: any) 
   for (let i = 0; i < chunks.length; i += embBatchSize) {
     const batch = chunks.slice(i, i + embBatchSize);
 
-    const embResponse = await fetch("https://api.openai.com/v1/embeddings", {
+    const embResponse = await fetch(`${iaBaseUrl()}/embeddings`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "text-embedding-3-small",
+        model: iaModeloEmbeddings(),
         input: batch.map(c => c.text),
       }),
     });
@@ -402,14 +403,14 @@ async function extractPdfText(openaiKey: string, fileData: Blob): Promise<string
 
     const base64 = btoa(bytes.reduce((data, byte) => data + String.fromCharCode(byte), ""));
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: iaModeloTexto(),
         messages: [
           { role: "system", content: "Extrae todo el texto de este documento PDF. Devuelve SOLO el texto extraido preservando la estructura. No agregues comentarios ni explicaciones." },
           { role: "user", content: [

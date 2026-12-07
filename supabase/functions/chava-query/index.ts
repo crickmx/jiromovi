@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto, iaModeloValido, openAiKey } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -204,9 +205,14 @@ async function fetchFileContent(
       let binary = "";
       for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
       const base64 = btoa(binary);
+      // El PDF viaja como `image_url` con data URI, y eso SOLO lo entiende OpenAI:
+      // probado contra OpenRouter, el modelo responde que no puede leerlo. Por eso
+      // este camino —y solo este— se queda en OpenAI aunque el resto use OpenRouter.
+      const pdfKey = openAiKey();
+      if (!pdfKey) return `[PDF: ${fileName} - la extraccion de PDF requiere saldo de OpenAI]`;
       const extractResp = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
-        headers: { Authorization: `Bearer ${openaiKey}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${pdfKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model: "gpt-4o",
           messages: [{ role: "user", content: [
@@ -231,11 +237,11 @@ async function fetchFileContent(
       const base64 = btoa(binary);
       const ext = fileName.split(".").pop()?.toLowerCase() || "jpeg";
       const mime = mimeType || `image/${ext}`;
-      const visionResp = await fetch("https://api.openai.com/v1/chat/completions", {
+      const visionResp = await fetch(`${iaBaseUrl()}/chat/completions`, {
         method: "POST",
         headers: { Authorization: `Bearer ${openaiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "gpt-4o",
+          model: iaModeloTexto(),
           messages: [{ role: "user", content: [
             { type: "text", text: `Analiza esta imagen y extrae TODA la informacion visible: texto, tablas, numeros, coberturas, primas, vigencias, datos del cliente, aseguradora, nombre del producto, condiciones, sumas aseguradas, deducibles. Describe y transcribe con precision. Archivo: ${fileName}` },
             { type: "image_url", image_url: { url: `data:${mime};base64,${base64}` } },
@@ -504,11 +510,11 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    const openaiKey = iaKey();
 
     if (!openaiKey) {
       return new Response(
-        JSON.stringify({ error: "OPENAI_API_KEY not configured" }),
+        JSON.stringify({ error: "No hay llave de IA configurada (OPENROUTER_API_KEY ni OPENAI_API_KEY)" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -568,7 +574,7 @@ Deno.serve(async (req: Request) => {
     const config: Record<string, any> = {};
     for (const c of configs || []) config[c.clave] = c.valor;
 
-    const modeloIA = config.modelo_ia || "gpt-4o-mini";
+    const modeloIA = iaModeloValido(config.modelo_ia);
     const temperatura = parseFloat(config.temperatura) || 0.5;
     const maxTokens = parseInt(config.max_tokens) || 3500;
     const ragEnabled = config.rag_habilitado !== false;
@@ -640,10 +646,10 @@ Deno.serve(async (req: Request) => {
 
     if (ragEnabled) {
       try {
-        const embeddingResponse = await fetch("https://api.openai.com/v1/embeddings", {
+        const embeddingResponse = await fetch(`${iaBaseUrl()}/embeddings`, {
           method: "POST",
           headers: { Authorization: `Bearer ${openaiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: "text-embedding-3-small", input: mensaje }),
+          body: JSON.stringify({ model: iaModeloEmbeddings(), input: mensaje }),
         });
 
         if (embeddingResponse.ok) {
@@ -770,10 +776,10 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const modelToUse = (file_paths && file_paths.length > 0) ? "gpt-4o" : modeloIA;
+    const modelToUse = (file_paths && file_paths.length > 0) ? iaModeloTexto() : modeloIA;
 
     const openaiStart = Date.now();
-    const completionResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+    const completionResponse = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${openaiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: modelToUse, messages: openaiMessages, temperature: temperatura, max_tokens: maxTokens }),

@@ -24,6 +24,22 @@ export interface WorkspaceNavItem {
   excludePrefixes?: string[];
   /** Módulo que por ahora sólo existe en beta.movi.digital (ver RUTAS_SOLO_BETA). */
   soloBeta?: boolean;
+  /** Solo si Central de Producción le habilitó el Conciliador (ver tieneConciliadorCP). */
+  requiereConciliador?: boolean;
+}
+
+// ── Conciliador de cobranza (Central de Producción) ─────────────────────────
+// El permiso vive en CP; CP lo avisa (bonos:userinfo) al abrir Central Producción y BonosPage lo guarda
+// aquí. Mientras no se sepa, la opción no se muestra. Se borra al iniciar/terminar "Ver como" y al salir.
+const CP_CONCILIADOR_KEY = 'cp_conciliador';
+export function tieneConciliadorCP(): boolean {
+  try { return localStorage.getItem(CP_CONCILIADOR_KEY) === '1'; } catch { return false; }
+}
+export function guardarConciliadorCP(ok: boolean | null): void {
+  try {
+    if (ok) localStorage.setItem(CP_CONCILIADOR_KEY, '1');
+    else localStorage.removeItem(CP_CONCILIADOR_KEY);
+  } catch { /* sin almacenamiento: la opción simplemente no aparece */ }
 }
 
 export interface WorkspaceDefinition {
@@ -71,10 +87,12 @@ const WORKSPACE_HERRAMIENTAS: WorkspaceDefinition = {
     { path: '/accesos-nacional', label: 'Accesos Nacional', icon: Key, visibleTo: NOT_AGENT },
     { path: '/espacio-jiro', label: 'Espacio JIRO', icon: Landmark, visibleTo: ALL_ROLES },
     { path: '/centro-digital', label: 'Centro Digital', icon: Monitor, visibleTo: ALL_ROLES },
-    { path: '/vacaciones', label: 'Vacaciones', icon: Calendar, visibleTo: NOT_AGENT },
     { path: '/mi-progreso', label: 'Mi Progreso', icon: Trophy, visibleTo: NO_EMPLEADO_AGENTE },
     { path: '/entrega-polizas', label: 'Entrega Pólizas', icon: PackageCheck, visibleTo: NOT_AGENT },
     { path: '/lector-qualitas', label: 'Lector Qualitas', icon: FileSearch, visibleTo: NOT_AGENT },
+    // Control de Asistencia (sólo beta). Se activa por usuario desde su expediente
+    // (reglas module_visibility por rol en la base la ocultan por defecto a Empleado/Gerente).
+    { path: '/asistencia', label: 'Control de Asistencia', icon: Fingerprint, visibleTo: NOT_AGENT, soloBeta: true, matchPrefix: true, excludePrefixes: ['/asistencia/rrhh'] },
   ],
 };
 
@@ -120,6 +138,8 @@ const WORKSPACE_PRODUCCION: WorkspaceDefinition = {
   visibleTo: ALL_ROLES,
   items: [
     { path: '/produccion', label: 'Central Producción', icon: TrendingUp, visibleTo: ALL_ROLES },
+    // Conciliador de cobranza (beta): abre CP en el Conciliador; CP decide quién entra (Mesa de Control / admin)
+    { path: '/produccion/conciliador', label: 'Conciliador de cobranza', icon: ArrowLeftRight, visibleTo: NOT_AGENT, requiereConciliador: true },
   ],
 };
 
@@ -209,6 +229,7 @@ const WORKSPACE_ADMIN: WorkspaceDefinition = {
     { path: '/admin/asistentes', label: 'Entrenamiento IA', icon: Bot, visibleTo: ADMIN_GERENTE, matchPrefix: true },
     { path: '/admin/automatizacion-ia', label: 'Robots IA', icon: Workflow, visibleTo: ADMIN_ONLY, matchPrefix: true },
     { path: '/admin/chava-ia', label: 'Auditoría IA', icon: Brain, visibleTo: ADMIN_ONLY },
+    { path: '/asistencia/rrhh', label: 'Control de Asistencia · RRHH', icon: Fingerprint, visibleTo: ADMIN_ONLY, soloBeta: true },
   ],
 };
 
@@ -372,6 +393,7 @@ export function isWorkspaceVisible(ws: WorkspaceDefinition, userRole: UserRole):
 
 export function isItemVisible(item: WorkspaceNavItem, userRole: UserRole): boolean {
   if (item.soloBeta && !isBetaHost()) return false;
+  if (item.requiereConciliador && !tieneConciliadorCP()) return false;
   if (item.visibleTo.length === 0) return true;
   return item.visibleTo.includes(userRole);
 }

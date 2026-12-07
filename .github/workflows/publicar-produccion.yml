@@ -76,6 +76,10 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_BONOS_URL: ${{ secrets.VITE_BONOS_URL }}
+          # Opcional: si no está, el código usa su respaldo fijo para la site
+          # key (es pública). Sin esto, el guard del formulario se compilaba
+          # como un throw y ningún asesor recibía prospectos.
+          VITE_RECAPTCHA_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_SITE_KEY }}
         run: npm run build
 
       - name: Qué quedó construido

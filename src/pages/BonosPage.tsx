@@ -4,7 +4,8 @@ import { useMoviAuth } from '../contexts/MoviAuthContext';
 import { useImpersonation } from '../contexts/ImpersonationContext';
 import { useThemeMode } from '../hooks/useThemeMode';
 import { supabase } from '../lib/supabase';
-import { Hop as Home, ChartBar as BarChart2, DollarSign, Target, BookOpen, CloudUpload as UploadCloud, Trophy, CircleAlert as AlertCircle, FileText, FileSpreadsheet, Calculator, ListFilter as Filter, Tag, Users, UserCheck, Settings, Clock, RefreshCw, MapPin, Paintbrush, LayoutDashboard, Menu, X } from 'lucide-react';
+import { guardarConciliadorCP } from '../lib/workspaceConfig';
+import { Hop as Home, ChartBar as BarChart2, DollarSign, Target, BookOpen, CloudUpload as UploadCloud, Trophy, CircleAlert as AlertCircle, FileText, FileSpreadsheet, Calculator, ListFilter as Filter, Tag, Users, UserCheck, Settings, Clock, RefreshCw, MapPin, Paintbrush, LayoutDashboard, Menu, X, ArrowLeftRight } from 'lucide-react';
 import { LoadingOrb } from '../components/loading/LoadingOrb';
 import { LoadingFactCard } from '../components/loading/LoadingFactCard';
 import SicasCCJReports from './SicasCCJReports';
@@ -38,9 +39,17 @@ interface BonosPerms {
   can_campanias: boolean;
   can_users: boolean;
   can_simulador: boolean;
+  can_conciliador: boolean;  // Conciliador de cobranza (admin o Ejecutivo Mesa de Control con la casilla)
+  can_cobranza: boolean;     // Cobranza Pendiente (todos los roles; Mesa de Control solo con su casilla)
 }
 
-const DEFAULT_PERMS: BonosPerms = { role: '', can_admin: false, can_campanias: false, can_users: false, can_simulador: false };
+const DEFAULT_PERMS: BonosPerms = { role: '', can_admin: false, can_campanias: false, can_users: false, can_simulador: false, can_conciliador: false, can_cobranza: true };
+
+// Ejecutivo Mesa de Control: fuera de la jerarquía de producción; solo ve Conciliador y/o Cobranza Pendiente
+const no_mesa = (p: BonosPerms) => p.role !== 'mesa_control';
+// Opción propia del menú de MOVI: abre CP directo en el Conciliador
+const CONCILIADOR_MOVI_PATH = '/produccion/conciliador';
+const CONCILIADOR_CP_PATH = '/conciliacion/';
 
 type SectionDef = {
   label: string;
@@ -52,12 +61,13 @@ type SectionDef = {
 const no_dirreg = (p: BonosPerms) => p.can_admin && p.role !== 'dirreg';
 
 const SECTIONS: SectionDef[] = [
-  { label: 'Inicio', path: '/', icon: Home, show: () => true },
-  { label: 'Dashboard', path: '/reporting/dashboard/', icon: BarChart2, show: () => true },
-  { label: 'Polizas', path: '/etl/polizas/', icon: FileText, show: () => true },
-  { label: 'Cob. Pendiente', path: '/etl/cobranza-pendiente/', icon: Clock, show: () => true },
-  { label: 'Renovaciones', path: '/reporting/renovaciones/', icon: RefreshCw, show: () => true },
-  { label: 'Produccion', path: '/calculations/results/', icon: DollarSign, show: () => true },
+  { label: 'Inicio', path: '/', icon: Home, show: no_mesa },
+  { label: 'Dashboard', path: '/reporting/dashboard/', icon: BarChart2, show: no_mesa },
+  { label: 'Polizas', path: '/etl/polizas/', icon: FileText, show: no_mesa },
+  { label: 'Cob. Pendiente', path: '/etl/cobranza-pendiente/', icon: Clock, show: p => p.can_cobranza },
+  { label: 'Renovaciones', path: '/reporting/renovaciones/', icon: RefreshCw, show: no_mesa },
+  { label: 'Produccion', path: '/calculations/results/', icon: DollarSign, show: no_mesa },
+  { label: 'Conciliador de cobranza', path: CONCILIADOR_CP_PATH, icon: ArrowLeftRight, show: p => p.can_conciliador },
   { label: 'Simulador de Metas', path: '/simulador/', icon: Calculator, show: p => p.can_simulador },
   { label: 'Metas', path: '/metas/', icon: Target, show: p => p.can_admin },
   { label: 'Config. Metas', path: '/metas/config/', icon: Target, show: no_dirreg },
@@ -90,7 +100,12 @@ export default function BonosPage() {
   const CP_PATH_KEY = 'cp_last_path';
   const [activePath, setActivePath] = useState(() => {
     if (location.pathname === '/produccion/reportes-sicas-ccj') return SICAS_CCJ_REPORTS_PATH;
-    try { return sessionStorage.getItem(CP_PATH_KEY) || '/'; } catch { return '/'; }
+    if (location.pathname === CONCILIADOR_MOVI_PATH) return CONCILIADOR_CP_PATH;
+    // El Conciliador solo se abre directo desde su opción del menú de MOVI, nunca como "última sección"
+    try {
+      const ult = sessionStorage.getItem(CP_PATH_KEY) || '/';
+      return ult === CONCILIADOR_CP_PATH ? '/' : ult;
+    } catch { return '/'; }
   });
   const activePathRef = useRef(activePath);
   activePathRef.current = activePath;
@@ -206,7 +221,13 @@ export default function BonosPage() {
         const p: string = event.data.path || '/';
         const match = SECTIONS.slice().reverse().find(s => p.startsWith(s.path) && s.path !== '/')
           ?? (p === '/' ? SECTIONS[0] : null);
-        if (match) setActivePath(match.path);
+        if (match) {
+          setActivePath(match.path);
+          // Desde el Conciliador se fue a otra sección de CP: la ruta de MOVI vuelve a /produccion
+          if (match.path !== CONCILIADOR_CP_PATH && window.location.pathname === CONCILIADOR_MOVI_PATH) {
+            navigate('/produccion', { replace: true });
+          }
+        }
       }
 
       if (type === 'bonos:navigate') {
@@ -259,7 +280,12 @@ export default function BonosPage() {
           can_campanias: !!(event.data.can_campanias ?? event.data.payload?.can_campanias),
           can_users: !!(event.data.can_users ?? event.data.payload?.can_users),
           can_simulador: !!(event.data.can_simulador ?? event.data.payload?.can_simulador),
+          can_conciliador: !!(event.data.can_conciliador ?? event.data.payload?.can_conciliador),
+          // CP viejo sin este campo: se asume que sí (todos los roles de siempre ven Cobranza Pendiente)
+          can_cobranza: (event.data.can_cobranza ?? event.data.payload?.can_cobranza) !== false,
         });
+        // Para mostrar u ocultar "Conciliador de cobranza" en el menú de MOVI
+        guardarConciliadorCP(!!(event.data.can_conciliador ?? event.data.payload?.can_conciliador));
       }
     }
 
@@ -267,9 +293,24 @@ export default function BonosPage() {
     return () => window.removeEventListener('message', handleMessage);
   }, [clearSsoTimeout]);
 
+  // Entrar por la opción "Conciliador de cobranza" del menú de MOVI con CP ya abierto: React reusa este
+  // componente (misma página que /produccion) y se quedaba en la sección anterior (p. ej. Inicio, la más
+  // pesada). Se lleva el iframe directo al Conciliador.
+  // Al revés: entrar por "Central Producción" estando en el Conciliador regresa a Inicio de CP.
+  useEffect(() => {
+    const destino = location.pathname === CONCILIADOR_MOVI_PATH
+      ? (activePathRef.current === CONCILIADOR_CP_PATH ? null : CONCILIADOR_CP_PATH)
+      : (location.pathname === '/produccion' && activePathRef.current === CONCILIADOR_CP_PATH ? '/' : null);
+    if (!destino) return;
+    setActivePath(destino);   // sin SSO confirmado: el SSO se rehace con next=destino
+    if (ssoConfirmedRef.current) {
+      iframeRef.current?.contentWindow?.postMessage({ type: 'bonos:navigate', url: destino }, BONOS_URL);
+    }
+  }, [location.pathname]);
+
   // Persiste la última sección visitada del CP para restaurarla al volver
   useEffect(() => {
-    if (activePath && activePath !== SICAS_CCJ_REPORTS_PATH) {
+    if (activePath && activePath !== SICAS_CCJ_REPORTS_PATH && activePath !== CONCILIADOR_CP_PATH) {
       try { sessionStorage.setItem(CP_PATH_KEY, activePath); } catch {}
     }
   }, [activePath]);
@@ -287,7 +328,8 @@ export default function BonosPage() {
       navigate('/produccion/reportes-sicas-ccj');
       return;
     }
-    if (location.pathname !== '/produccion') navigate('/produccion');
+    const rutaMovi = path === CONCILIADOR_CP_PATH ? CONCILIADOR_MOVI_PATH : '/produccion';
+    if (location.pathname !== rutaMovi) navigate(rutaMovi);
     iframeRef.current?.contentWindow?.postMessage(
       { type: 'bonos:navigate', url: path },
       BONOS_URL
@@ -354,7 +396,7 @@ export default function BonosPage() {
       >
         <LoadingOrb size={120} theme="light" />
         <div className="flex flex-col items-center gap-1">
-          <span className="text-neutral-800 font-semibold text-sm tracking-wide">Conectando con Central de Produccion</span>
+          <span className="text-neutral-800 font-semibold text-sm tracking-wide">{activePath === CONCILIADOR_CP_PATH ? 'Conectando con el Conciliador de cobranza' : 'Conectando con Central de Produccion'}</span>
           <div className="flex gap-1 mt-1">
             {[0, 1, 2].map((i) => (
               <div
@@ -376,7 +418,11 @@ export default function BonosPage() {
     );
   }
 
+  // Entrando al Conciliador, mientras CP no manda los permisos solo se muestra esa opción
+  // (antes aparecía el menú completo de CP, como si fuera a cargar todo)
+  const soloConciliador = activePath === CONCILIADOR_CP_PATH && !perms.role;
   const visibleSections = SECTIONS.filter(s =>
+    soloConciliador ? s.path === CONCILIADOR_CP_PATH :
     s.path === SICAS_CCJ_REPORTS_PATH
       ? activePath === SICAS_CCJ_REPORTS_PATH || s.show(perms)
       : s.show(perms),
@@ -486,7 +532,7 @@ export default function BonosPage() {
             >
               <LoadingOrb size={120} theme="light" />
               <div className="flex flex-col items-center gap-1">
-                <span className="text-neutral-800 font-semibold text-sm tracking-wide">Cargando Central de Produccion</span>
+                <span className="text-neutral-800 font-semibold text-sm tracking-wide">{activePath === CONCILIADOR_CP_PATH ? 'Cargando Conciliador de cobranza' : 'Cargando Central de Produccion'}</span>
                 <div className="flex gap-1 mt-1">
                   {[0, 1, 2].map((i) => (
                     <div

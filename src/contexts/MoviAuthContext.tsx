@@ -7,6 +7,7 @@ import { isBetaHost, isEducationHost, skipBetaRedirectActive, crossDomainUrl, co
 import type { Database } from '../lib/database.types';
 import { closeRoundcubeSession } from '../lib/roundcubeSso';
 import { USUARIO_COLUMNAS, conDatosPrivados } from '../lib/usuarioColumnas';
+import { guardarConciliadorCP } from '../lib/workspaceConfig';
 
 type UsuarioRow = Database['public']['Tables']['usuarios']['Row'];
 
@@ -202,6 +203,7 @@ function MoviAuthProviderInner({ children }: { children: ReactNode }) {
   async function signOut() {
     console.log('[MoviAuth] signing out');
     setRealUser(null);
+    guardarConciliadorCP(null);
     await closeRoundcubeSession();
     await supabase.auth.signOut();
   }

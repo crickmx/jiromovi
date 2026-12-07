@@ -28,6 +28,7 @@ import {
   FileText,
   HeartHandshake,
   Stethoscope,
+  Fingerprint,
 } from 'lucide-react';
 
 export const DASHBOARD_ICON_OPTIONS: { key: string; label: string; icon: LucideIcon }[] = [
@@ -57,6 +58,7 @@ export const DASHBOARD_ICON_OPTIONS: { key: string; label: string; icon: LucideI
   { key: 'Briefcase', label: 'Trabajo', icon: Briefcase },
   { key: 'HeartHandshake', label: 'Salud / asistencia', icon: HeartHandshake },
   { key: 'Stethoscope', label: 'Salud médica', icon: Stethoscope },
+  { key: 'Fingerprint', label: 'Asistencia / huella', icon: Fingerprint },
   { key: 'FolderOpen', label: 'Carpeta', icon: FolderOpen },
   { key: 'FileText', label: 'Documento', icon: FileText },
 ];

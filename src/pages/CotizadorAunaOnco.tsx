@@ -17,6 +17,8 @@ import {
   PARENTESCOS_DEPENDIENTE,
   PRODUCTO,
   CLAVE_AGENTE,
+  RED_PROVEEDORES_URL,
+  RED_PROVEEDORES_LEYENDA,
   REGIONES,
   VIGENCIA_TARIFAS,
   imc,
@@ -761,6 +763,10 @@ export default function CotizadorAunaOnco() {
           <p className="flex items-start gap-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-px" />
             Límite anual por asegurado {fmt(LIMITE_ANUAL)} · deducible $0 · copago 0% · carencia 180 días · red cerrada Auna.
+          </p>
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
+            {RED_PROVEEDORES_LEYENDA}{' '}
+            <a href={RED_PROVEEDORES_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">Ver red de proveedores</a>
           </p>
           <p className="text-[10px] text-neutral-400 leading-snug">* REF.- Referencia de precio. No es una póliza ni una cotización oficial; la cotización oficial está sujeta a suscripción en el Sistema de Emisión de Auna Seguros, S.A.</p>
         </aside>

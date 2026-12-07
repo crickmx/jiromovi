@@ -10,7 +10,47 @@ if (!fs.existsSync(SESSIONS_DIR)) {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 }
 
-const logger = pino({ level: 'warn' });
+/**
+ * Baileys avisa por su logger cosas que no llegan por ningún evento (fallos de
+ * descifrado, cierres de sesión). En Railway esos mensajes se pierden, y son la
+ * única pista cuando un dispositivo vinculado no recibe mensajes. Se guardan en
+ * memoria y cada sesión los vuelca a la auditoría agrupados.
+ */
+const logsBaileys = [];
+let volcarLogs = null;
+
+function registrarLogBaileys(linea) {
+  try {
+    for (const trozo of String(linea).split('\n')) {
+      if (!trozo.trim()) continue;
+      const j = JSON.parse(trozo);
+      if (j.level < 40) continue; // sólo warn y error
+      logsBaileys.push(`${new Date(j.time || Date.now()).toISOString().slice(11, 19)} ${j.msg || ''}`.trim());
+    }
+    if (logsBaileys.length > 200) logsBaileys.splice(0, logsBaileys.length - 200);
+    if (volcarLogs) volcarLogs();
+  } catch {
+    /* pino también manda líneas que no son JSON */
+  }
+}
+
+const logger = pino({ level: 'warn' }, { write: registrarLogBaileys });
+
+/**
+ * ¿El socket está realmente abierto? El estado `status` es una bandera que se
+ * queda pegada en 'connected' cuando la conexión se cae, así que no sirve para
+ * decidir si hay que reconectar. La verdad está en el WebSocket.
+ */
+function socketVivo(session) {
+  const ws = session && session.sock && session.sock.ws;
+  if (!ws) return false;
+  try {
+    if (typeof ws.isOpen === 'boolean') return ws.isOpen;
+    return ws.readyState === 1; // WebSocket.OPEN
+  } catch {
+    return false;
+  }
+}
 
 class SessionManager {
   constructor() {
@@ -29,6 +69,27 @@ class SessionManager {
     return count;
   }
 
+  /**
+   * Latido: si una sesión dice 'connected' pero su socket ya está cerrado, se
+   * reconstruye. Es la red de seguridad contra el caso en que el evento
+   * `connection.update` de la caída no llega (dura 5 días con WhatsApp muerto y
+   * la pantalla diciendo "conectado", como pasó el 25-nov-2026).
+   */
+  async vigilarSesiones(supabaseSync) {
+    for (const [userId, session] of this.sessions.entries()) {
+      if (session.status !== 'connected') continue;
+      if (socketVivo(session)) continue;
+      console.log(`[${userId}] Vigilante: 'connected' sin socket abierto, reenganchando`);
+      await supabaseSync.logAudit(userId, 'vigilante_reconecta', {}).catch(() => {});
+      if (session.reconnectTimer) continue; // ya hay un reintento en camino
+      try {
+        await this.connect(userId, supabaseSync);
+      } catch (err) {
+        console.error(`[${userId}] Vigilante: ${err.message}`);
+      }
+    }
+  }
+
   getAllSessions() {
     const result = [];
     for (const [userId, s] of this.sessions.entries()) {
@@ -38,6 +99,12 @@ class SessionManager {
         phone: s.phone,
         name: s.name,
         connectedAt: s.connectedAt,
+        // Diagnóstico de sordera: "conectado" con el WebSocket abierto y sin
+        // ningún evento en minutos es exactamente el síntoma de "no llegan
+        // mensajes" (30-nov-2026).
+        ws_abierto: socketVivo(s),
+        segundos_sin_eventos: s.ultimoEvento ? Math.round((Date.now() - s.ultimoEvento) / 1000) : null,
+        eventos: s.contadorEventos || {},
       });
     }
     return result;
@@ -56,7 +123,12 @@ class SessionManager {
 
   async connect(userId, supabaseSync) {
     const existing = this.sessions.get(userId);
-    if (existing?.status === 'connected' && existing.sock) {
+    // Sólo se considera "ya conectada" si el socket sigue ABIERTO. Con la
+    // bandera sola, una conexión muerta deja la sesión zombi: status
+    // 'connected', sin socket, y ningún reintento la reengancha porque
+    // connect() contesta already_connected (el cron tampoco la ve: filtra por
+    // 'disconnected'/'error').
+    if (existing?.status === 'connected' && socketVivo(existing)) {
       return { status: 'already_connected', connected: true };
     }
 
@@ -76,6 +148,9 @@ class SessionManager {
       supabaseSync.respaldarCredenciales(userId, sessionDir).catch(() => {});
     };
     const { version } = await fetchLatestBaileysVersion();
+    // Queda en la auditoría: si WhatsApp cambia el protocolo y los mensajes dejan
+    // de llegar, la versión es lo primero que hay que mirar.
+    supabaseSync.logAudit(userId, 'baileys_version', { version: version.join('.') }).catch(() => {});
 
     const sessionData = {
       status: 'connecting',
@@ -90,6 +165,16 @@ class SessionManager {
       groupMetadata: {},    // keyed by group JID
     };
     this.sessions.set(userId, sessionData);
+
+    // Vuelca lo que loguea Baileys a la auditoría, agrupado y con un mínimo de
+    // 15 s entre escrituras (pino puede emitir ráfagas).
+    volcarLogs = () => {
+      if (!logsBaileys.length) return;
+      if (Date.now() - (sessionData.ultimoVolcadoLog || 0) < 15000) return;
+      sessionData.ultimoVolcadoLog = Date.now();
+      const lote = logsBaileys.splice(0, logsBaileys.length).slice(-20);
+      supabaseSync.logAudit(userId, 'baileys_log', { lineas: lote }).catch(() => {});
+    };
 
     const sock = makeWASocket({
       version,
@@ -121,6 +206,7 @@ class SessionManager {
 
       if (connection === 'open') {
         sessionData.status = 'connected';
+        sessionData.intentos = 0;
         sessionData.qrCode = null;
         sessionData.qrBase64 = null;
         sessionData.connectedAt = new Date().toISOString();
@@ -157,7 +243,7 @@ class SessionManager {
           } catch (err) {
             console.log(`[${userId}] grupos sin nombre: ${err.message}`);
           }
-        }, 5000);
+        }, 5000).unref?.();
 
         // El chat puede venir sólo con lid (identificador interno, no marcable).
         // Se intenta resolver el teléfono real con el mapeo de Baileys y, si no,
@@ -208,17 +294,43 @@ class SessionManager {
           } catch (err) {
             console.log(`[${userId}] no se pudo resolver teléfonos: ${err.message}`);
           }
-        }, 12000);
+        }, 12000).unref?.();
       }
 
       if (connection === 'close') {
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
 
+        // Suelta el socket SIEMPRE antes de reintentar. Si se deja puesto, la
+        // bandera 'connected' sobrevive a la caída y la sesión se queda zombi
+        // (WhatsApp deja de sincronizar y en la pantalla sigue diciendo
+        // "conectado").
+        try { sessionData.sock?.end?.(); } catch {}
+        sessionData.sock = null;
+        sessionData.status = 'disconnected';
+        sessionData.connectedAt = null;
+        sessionData.qrCode = null;
+        sessionData.qrBase64 = null;
+        await supabaseSync.updateSessionStatus(userId, 'disconnected').catch(() => {});
+
         if (shouldReconnect) {
-          console.log(`[${userId}] Reconnecting... (code ${statusCode})`);
-          await supabaseSync.logAudit(userId, 'reconnect', { reason: statusCode });
-          setTimeout(() => this.connect(userId, supabaseSync), 3000);
+          sessionData.intentos = (sessionData.intentos || 0) + 1;
+          if (sessionData.intentos > 20) {
+            // Se rinde y deja el relevo al cron de reconexión (cada 5 min,
+            // sólo toca estados 'disconnected'/'error'): insistir cada 3 s
+            // llenaba el audit log sin arreglar nada.
+            await supabaseSync.updateSessionStatus(userId, 'error').catch(() => {});
+            console.log(`[${userId}] Reintentos agotados (code ${statusCode}); lo retoma el cron`);
+            return;
+          }
+          const espera = Math.min(3000 * sessionData.intentos, 60000);
+          console.log(`[${userId}] Reconnecting... (code ${statusCode}, intento ${sessionData.intentos}, en ${espera / 1000}s)`);
+          await supabaseSync.logAudit(userId, 'reconnect', { reason: statusCode, intento: sessionData.intentos });
+          if (sessionData.reconnectTimer) clearTimeout(sessionData.reconnectTimer);
+          sessionData.reconnectTimer = setTimeout(() => {
+            sessionData.reconnectTimer = null;
+            this.connect(userId, supabaseSync);
+          }, espera);
         } else {
           sessionData.status = 'disconnected';
           sessionData.qrCode = null;
@@ -428,6 +540,18 @@ class SessionManager {
 
     // ─── Messages (real-time new + history append) ──────────────
     sock.ev.on('messages.upsert', async ({ messages: msgs, type }) => {
+      // Diagnóstico: que el socket RECIBA es lo primero que hay que poder ver.
+      // Sin esta línea, "no llegan mensajes" no distingue socket sordo de
+      // guardado roto (el 30-nov el socket estaba conectado y no recibía nada).
+      supabaseSync.logAudit(userId, 'upsert', {
+        tipo: type || null,
+        cantidad: msgs.length,
+        jids: msgs.slice(0, 10).map((m) => `${m.key?.remoteJid || '?'}${m.key?.fromMe ? ' (mío)' : ''}`),
+        conContenido: msgs.filter((m) => m.message || m.messageStubType).length,
+        // Si el sobre llega pero no se puede descifrar, aquí se ve el tipo crudo
+        // (p. ej. senderKeyDistributionMessage) en vez de desaparecer en silencio.
+        tiposCrudos: msgs.slice(0, 5).map((m) => Object.keys(m.message || {}).join('|') || 'sin_message'),
+      }).catch(() => {});
       for (const msg of msgs) {
         if (!msg.message && !msg.messageStubType) continue;
 
@@ -528,6 +652,13 @@ class SessionManager {
       const prog = progress !== undefined ? ` progress=${progress}%` : '';
       console.log(`[${userId}] messaging-history.set: ${msgs.length} messages received (isLatest=${isLatest}${prog} ${label})`);
 
+      // Diagnóstico: queda en la base qué lote mandó WhatsApp y si es el último.
+      // Sin esto, "no se sincronizó" es indistinguible de "WhatsApp no lo mandó".
+      supabaseSync.logAudit(userId, 'history_lote', {
+        mensajes: msgs.length, syncType: syncType || null,
+        progress: progress ?? null, isLatest: !!isLatest,
+      }).catch(() => {});
+
       // Store all in memory
       let stored = 0;
       // El historial trae el nombre de cada chat que ha escrito; es la única
@@ -600,6 +731,26 @@ class SessionManager {
         console.error(`[${userId}] History sync error:`, err.message);
       });
     });
+
+    // Cualquier otro evento de historial (p. ej. messaging-history.status, que
+    // dice si WhatsApp TERMINÓ de mandarlo) queda en la auditoría: es la única
+    // ventana a un proceso que no controlamos. El nombre exacto del evento puede
+    // cambiar entre versiones de Baileys, por eso se filtra por patrón.
+    if (typeof sock.ev.process === 'function') {
+      sock.ev.process(async (events) => {
+        sessionData.ultimoEvento = Date.now();
+        for (const nombre of Object.keys(events || {})) {
+          sessionData.contadorEventos = sessionData.contadorEventos || {};
+          sessionData.contadorEventos[nombre] = (sessionData.contadorEventos[nombre] || 0) + 1;
+          if (!/history/i.test(nombre) || nombre === 'messaging-history.set') continue;
+          const payload = JSON.stringify(events[nombre]);
+          await supabaseSync.logAudit(userId, 'history_evento', {
+            evento: nombre,
+            payload: payload.length > 400 ? payload.slice(0, 400) : payload,
+          }).catch(() => {});
+        }
+      });
+    }
 
     // ─── Message Status Updates ─────────────────────────────────
     sock.ev.on('messages.update', (updates) => {

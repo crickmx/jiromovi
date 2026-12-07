@@ -50,6 +50,7 @@ import {
   Building2,
   ListTree,
   Globe,
+  Fingerprint,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { isItemVisible, WORKSPACES, type UserRole } from '../lib/workspaceConfig';
@@ -74,6 +75,7 @@ const ADMIN_MODULES: AdminModule[] = [
   { path: '/admin/altas', label: 'Altas de Agentes', description: 'Solicitudes de alta de agentes por revisar.', icon: UserPlus, category: 'Usuarios y Accesos', color: 'text-blue-500' },
   { path: '/admin/registro-at/contratos', label: 'Contratos Registro AT', description: 'Contratos del registro de Agente Total.', icon: FileSignature, category: 'Usuarios y Accesos', color: 'text-indigo-500' },
   { path: '/admin/gamificacion', label: 'Gamificación', description: 'Niveles, puntos y antigüedad de agentes.', icon: Trophy, category: 'Usuarios y Accesos', color: 'text-amber-500' },
+  { path: '/asistencia/rrhh', label: 'Control de Asistencia · RRHH', description: 'Perfiles, vacaciones, incidencias y reportes.', icon: Fingerprint, category: 'Usuarios y Accesos', color: 'text-sky-500' },
 
   // ── Operaciones y Comisiones ──
   { path: '/admin/tramites', label: 'Trámites Admin', description: 'Configuración de tipos, flujos y reglas.', icon: ClipboardList, category: 'Operaciones y Comisiones', color: 'text-emerald-500' },

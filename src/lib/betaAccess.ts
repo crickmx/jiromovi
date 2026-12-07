@@ -16,7 +16,7 @@ export function isBetaHost(): boolean {
  * el menú, los hubs y el dashboard esconden estas rutas fuera de beta.
  * Al publicarlas en producción, basta con quitarlas de esta lista.
  */
-export const RUTAS_SOLO_BETA = ['/saludtoday'];
+export const RUTAS_SOLO_BETA = ['/saludtoday', '/asistencia'];
 
 export function esRutaSoloBeta(path: string): boolean {
   return RUTAS_SOLO_BETA.some(p => path === p || path.startsWith(`${p}/`));

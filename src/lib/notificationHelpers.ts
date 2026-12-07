@@ -205,7 +205,7 @@ export const NotificationTemplates = {
       mensaje: `Has solicitado vacaciones del ${fechaInicio} al ${fechaFin}.`,
       modulo: 'Vacaciones',
       icono: 'calendar',
-      accion_url: '/vacaciones',
+      accion_url: '/asistencia',
       accion_texto: 'Ver solicitud',
     }),
 
@@ -216,7 +216,7 @@ export const NotificationTemplates = {
       mensaje: `${empleado} tiene una solicitud de vacaciones pendiente.`,
       modulo: 'Vacaciones',
       icono: 'calendar',
-      accion_url: '/vacaciones',
+      accion_url: '/asistencia',
       accion_texto: 'Revisar',
     }),
 
@@ -227,7 +227,7 @@ export const NotificationTemplates = {
       mensaje: 'Tu solicitud de vacaciones fue aprobada.',
       modulo: 'Vacaciones',
       icono: 'check-circle',
-      accion_url: '/vacaciones',
+      accion_url: '/asistencia',
       accion_texto: 'Ver historial',
     }),
 
@@ -238,7 +238,7 @@ export const NotificationTemplates = {
       mensaje: 'Tu solicitud de vacaciones fue rechazada.',
       modulo: 'Vacaciones',
       icono: 'x-circle',
-      accion_url: '/vacaciones',
+      accion_url: '/asistencia',
       accion_texto: 'Ver detalle',
     }),
 

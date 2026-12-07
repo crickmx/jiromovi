@@ -93,6 +93,35 @@ class SupabaseSync {
     }
   }
 
+  /**
+   * Identificadores de usuario con credenciales respaldadas. En el arranque
+   * sirven para reenganchar las sesiones vinculadas: Railway no conserva el
+   * disco, así que sin esto cada reinicio del contenedor deja WhatsApp muerto
+   * hasta que alguien entra a la pantalla y pulsa Conectar.
+   */
+  async sesionesRespaldadas() {
+    if (!this.enabled) return [];
+    try {
+      const { data: lista, error } = await this.supabase.storage
+        .from(this.bucketCredenciales)
+        .list('', { limit: 1000 });
+      if (error || !lista) return [];
+      // En la raíz cada carpeta llega como una entrada sin metadata; algunas
+      // versiones de la API devuelven directamente los archivos.
+      const ids = new Set();
+      for (const item of lista) {
+        const nombre = item.name || '';
+        const corte = nombre.indexOf('/');
+        if (corte > 0) ids.add(nombre.slice(0, corte));
+        else if (!item.metadata && nombre) ids.add(nombre);
+      }
+      return [...ids];
+    } catch (err) {
+      console.log(`[Creds] no se pudo listar los respaldos: ${err.message}`);
+      return [];
+    }
+  }
+
   // ─── Session Management ───────────────────────────────────────
 
   async updateSessionStatus(userId, status, extra = {}) {
@@ -981,8 +1010,16 @@ class SupabaseSync {
   async logAudit(userId, action, details = {}) {
     if (!this.enabled) return;
     try {
-      await this.supabase.from('whatsapp_audit_log').insert({ user_id: userId, action, details });
-    } catch {}
+      // El error hay que leerlo del resultado: PostgREST no lanza, y sin esto un
+      // rechazo (p. ej. el check de `action`) deja la auditoría vacía sin que
+      // nadie se entere — la instrumentación parece puesta y no escribe nada.
+      const { error } = await this.supabase
+        .from('whatsapp_audit_log')
+        .insert({ user_id: userId, action, details });
+      if (error) console.error(`[Sync] audit log rechazado (${action}):`, error.message);
+    } catch (err) {
+      console.error(`[Sync] audit log falló (${action}):`, err.message);
+    }
   }
 }
 

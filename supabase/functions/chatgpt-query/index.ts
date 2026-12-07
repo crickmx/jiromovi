@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -31,7 +32,7 @@ Deno.serve(async (req) => {
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const openaiApiKey = Deno.env.get('OPENAI_API_KEY');
+    const openaiApiKey = iaKey();
 
     if (!openaiApiKey) {
       throw new Error('OPENAI_API_KEY not configured');
@@ -48,7 +49,7 @@ Deno.serve(async (req) => {
       throw new Error('Unauthorized');
     }
 
-    const { conversacion_id, mensaje, model = 'gpt-4o-mini' } = await req.json() as ChatGPTRequest;
+    const { conversacion_id, mensaje, model = iaModeloTexto() } = await req.json() as ChatGPTRequest;
 
     console.log('=== CHATGPT QUERY ===');
     console.log('User ID:', user.id);
@@ -110,7 +111,7 @@ Deno.serve(async (req) => {
     }));
 
     console.log('Calling OpenAI API...');
-    const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
+    const openaiResponse = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${openaiApiKey}`,

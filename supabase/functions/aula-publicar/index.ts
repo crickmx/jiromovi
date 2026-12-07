@@ -9,6 +9,7 @@
 //   publicar   (host o service_role)  ejecuta transcripción + portada + publicación
 // ---------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { generarImagenIA, openAiKey } from '../_shared/iaProveedor.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -71,8 +72,11 @@ function mmss(segundos: number) {
 }
 
 // ── Transcripción ───────────────────────────────────────────────────────────
+// Whisper es lo unico de la capa de IA que NO tiene equivalente en OpenRouter
+// (su endpoint de audio responde 400): esta parte sigue en OpenAI y necesita
+// saldo ahi. Si falta la llave, la clase se publica sin transcripcion.
 async function transcribir(audio: Uint8Array): Promise<string | null> {
-  const key = Deno.env.get('OPENAI_API_KEY');
+  const key = openAiKey();
   if (!key) return null;
   if (audio.byteLength > 24 * 1024 * 1024) return null; // límite de la API
 
@@ -141,9 +145,6 @@ function envolver(texto: string, max: number, maxLineas: number): string[] {
 }
 
 async function generarFondo(titulo: string, categoria: string | null): Promise<{ dataUri: string | null; error: string | null }> {
-  const key = Deno.env.get('OPENAI_API_KEY');
-  if (!key) return { dataUri: null, error: 'Falta OPENAI_API_KEY' };
-
   const prompt = [
     'Ilustración de fondo horizontal para una clase en línea de seguros y capacitación profesional.',
     `Tema: "${titulo}".`,
@@ -153,56 +154,11 @@ async function generarFondo(titulo: string, categoria: string | null): Promise<{
     'Sin texto, sin letras, sin números, sin logotipos, sin marcas de agua, sin personas reconocibles.',
   ].join(' ');
 
-  let disponibles: string[] = [];
-  try {
-    const lista = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } });
-    if (lista.ok) {
-      const data = await lista.json();
-      disponibles = (data?.data ?? []).map((m: { id: string }) => m.id).filter((id: string) => /image|dall|flux|sdxl/i.test(id));
-    }
-  } catch {
-    /* se intenta con los nombres conocidos */
-  }
-
-  const candidatos = disponibles.length ? disponibles : ['gpt-image-1', 'dall-e-3'];
-  const modelos = candidatos.flatMap((model) =>
-    model.includes('dall-e-3')
-      ? [{ model, size: '1792x1024' }]
-      : [{ model, size: '1536x1024' }, { model, size: '1024x1024' }],
-  );
-
-  let ultimoError: string | null = null;
-  for (const cfg of modelos) {
-    try {
-      const res = await fetch('https://api.openai.com/v1/images/generations', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...cfg, n: 1, prompt, output_format: 'jpeg', output_compression: 80 }),
-      });
-      if (!res.ok) {
-        const detalle = (await res.text()).slice(0, 200);
-        ultimoError = [ultimoError, `${cfg.model}: ${detalle}`].filter(Boolean).join(' || ');
-        continue;
-      }
-      const data = await res.json();
-      const item = data?.data?.[0];
-      if (!item) continue;
-
-      if (item.b64_json) return { dataUri: `data:image/jpeg;base64,${item.b64_json}`, error: null };
-      if (item.url) {
-        const img = await fetch(item.url);
-        const buf = new Uint8Array(await img.arrayBuffer());
-        let bin = '';
-        for (let i = 0; i < buf.length; i += 8192) {
-          bin += String.fromCharCode(...buf.subarray(i, i + 8192));
-        }
-        return { dataUri: `data:image/jpeg;base64,${btoa(bin)}`, error: null };
-      }
-    } catch (e) {
-      ultimoError = e instanceof Error ? e.message : String(e);
-    }
-  }
-  return { dataUri: null, error: ultimoError ?? 'sin respuesta de OpenAI' };
+  // El fondo lo genera el modelo de imagen del proveedor activo (OpenRouter por
+  // omision, via `generarImagenIA`). Antes este bloque listaba los modelos de
+  // imagen de OpenAI y los probaba en orden; con OpenRouter eso no aplica: hay un
+  // modelo configurado (IA_MODELO_IMAGEN) y la API es distinta.
+  return await generarImagenIA(prompt, '16:9');
 }
 
 function componerPortada(datos: {

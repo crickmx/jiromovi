@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -806,7 +807,7 @@ Deno.serve(async (req) => {
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const openaiApiKey = Deno.env.get("OPENAI_API_KEY");
+    const openaiApiKey = iaKey();
 
     const userClient = createClient(supabaseUrl, supabaseServiceKey, {
       global: { headers: { Authorization: authHeader } },
@@ -907,10 +908,10 @@ Deno.serve(async (req) => {
 
     // Call OpenAI for structured analysis
     const prompt = buildStructuredPrompt(ctx, periodo);
-    const model = "gpt-4o-mini";
+    const model = iaModeloTexto();
 
     console.log(`[Welcome] Calling OpenAI (${model}) for structured analysis...`);
-    const openaiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+    const openaiResponse = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,

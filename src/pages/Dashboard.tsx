@@ -23,6 +23,7 @@ import { obtenerComunicados } from '../lib/comunicadosUtils';
 import type { ComunicadoPublicacion } from '../lib/comunicadosTypes';
 import { SolicitudBetaModal } from '../components/dashboard/SolicitudBetaModal';
 import { ProduccionResumenCard } from '../components/dashboard/ProduccionResumenCard';
+import AsistenciaQuickMark from '../components/dashboard/AsistenciaQuickMark';
 import { CampaniasActivasCard } from '../components/dashboard/CampaniasActivasCard';
 import { PanelDelDia } from '../components/dashboard/PanelDelDia';
 import { ConvencionCard } from '../components/dashboard/ConvencionCard';
@@ -50,6 +51,23 @@ const VCARDS_SOLO_BETA: DashboardVcard[] = [
     orden: 4,
     activa: true,
     icon_key: 'HeartHandshake',
+  },
+];
+
+// Tarjetas beta que además son SÓLO para Administrador (la config de asistencia).
+const VCARDS_SOLO_BETA_ADMIN: DashboardVcard[] = [
+  {
+    id: 'solo-beta-asistencia-rrhh',
+    card_key: 'asistencia_rrhh',
+    label: 'Control de Asistencia · RRHH',
+    descripcion: 'Perfiles, vacaciones, incidencias y reportes',
+    route: '/asistencia/rrhh',
+    emoji: '🕒',
+    gradient_from: '#1e3a8a',
+    gradient_to: '#3b82f6',
+    orden: 30,
+    activa: true,
+    icon_key: 'Fingerprint',
   },
 ];
 
@@ -151,9 +169,12 @@ function WelcomeHero({ usuario }: { usuario: Usuario }) {
       <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-ink">
         {getGreeting()}
       </p>
-      <h1 className="mt-2 font-display text-[30px] font-semibold leading-[1.1] tracking-[-0.025em] text-neutral-900 dark:text-white sm:text-[34px]">
-        {usuario.nombre} <span className="font-normal text-neutral-500 dark:text-neutral-400">{usuario.apellidos}</span>
-      </h1>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="font-display text-[30px] font-semibold leading-[1.1] tracking-[-0.025em] text-neutral-900 dark:text-white sm:text-[34px]">
+          {usuario.nombre} <span className="font-normal text-neutral-500 dark:text-neutral-400">{usuario.apellidos}</span>
+        </h1>
+        {usuario.id && <AsistenciaQuickMark usuarioId={usuario.id} />}
+      </div>
       <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] font-medium text-neutral-500 dark:text-neutral-400">
         <span>{formatDate()}</span>
         {usuario.oficina?.nombre && (
@@ -465,7 +486,11 @@ export default function Dashboard() {
     isVisible(moduleKey, usuario.rol, usuario.oficina_id, usuario.id);
 
   const vcardsEntorno = isBetaHost()
-    ? [...vcards, ...VCARDS_SOLO_BETA].sort((a, b) => a.orden - b.orden)
+    ? [
+        ...vcards,
+        ...VCARDS_SOLO_BETA,
+        ...(usuario.rol === 'Administrador' ? VCARDS_SOLO_BETA_ADMIN : []),
+      ].sort((a, b) => a.orden - b.orden)
     : vcards;
 
   const enabledVcards = vcardsEntorno

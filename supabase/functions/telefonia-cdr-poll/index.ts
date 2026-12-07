@@ -31,18 +31,25 @@ x+jvOfAzyAdqFmBaP4JXDWxzTEiiCD2iDY4EbYMASLORbmnwLGFV6ES8cp5F5PHX
 6LZwwpBN27UOUY29cNCFNZsF
 -----END CERTIFICATE-----`;
 
-const PBX_HOST = "74.208.52.157";
+// 🔴 Servidor VIGENTE. El 74.208.52.157 (VPS de Hermes) quedó muerto: port 8088
+// cerrado. Migrado el 2026-08-05 a 159.54.138.29.
+const PBX_HOST = "159.54.138.29";
 const PBX_PORT = 8088;
 const UA = "Mozilla/5.0 (compatible; MOVI-CDR/1.0)";
 const ENCODED_FALLBACK = "MGVlZjM5OGZkYWFjZmUxNjk4ODcyMmVkZTU5NjQzNGM=";
 
 // Confirmed 2026-07-17 via the PBX web UI network trace: the front-end fetches
 // CDR from /api/v2.0/cdr/search (NOT v1.0, NOT cdr/list) using `time_begin` /
-// `time_end` (NOT start_time/end_time) formatted as MM/DD/YYYY HH:mm:ss.
+// `time_end` (NOT start_time/end_time).
 // v1.0 cdr/list and cdr/search both exist and return errcode 0 but ALWAYS
 // total_number: 0 no matter the params -- they are effectively dead/unused
 // endpoints on this deployment. v2.0 returned real data (162 records/30d)
 // matching the admin UI exactly.
+//
+// ATENCION 2026-08-10: el servidor nuevo (159.54.138.29) espera y devuelve la
+// fecha en **DD/MM/YYYY HH:mm:ss** (el viejo usaba MM/DD/YYYY). Con el orden
+// viejo el poll nunca cruzaba con el rango real y el CDR devolvía total=0
+// siempre, aunque el login y la query funcionaran bien (errcode=0).
 //
 // v2.0 CDR shape does not have a flat `disposition`/`status`/`timestamp`
 // field like the public v1.0 docs describe. Relevant fields actually present:
@@ -56,7 +63,7 @@ const ENCODED_FALLBACK = "MGVlZjM5OGZkYWFjZmUxNjk4ODcyMmVkZTU5NjQzNGM=";
 //                            it's "Voicemail <name><ext>")
 //   last_status: "ANSWERED" | "VOICEMAIL" | "ABANDONED" | ... (this is the
 //                real disposition field for this API version)
-//   time: "MM/DD/YYYY HH:mm:ss" string (PBX display timezone, MX = UTC-6)
+//   time: "DD/MM/YYYY HH:mm:ss" string (PBX display timezone, MX = UTC-6)
 
 const MISSED = new Set([
   "VOICEMAIL", "ABANDONED", "NO ANSWER", "NO ANSWERED", "NOANSWER",
@@ -69,6 +76,93 @@ const cors = {
   "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type,Authorization,Apikey",
 };
+
+// ===== Guardia de autenticación MOVI =====
+// Esta función es SOLO INTERNA (cron / SQL / otras funciones): `roles: []`
+// significa que ninguna sesión de usuario entra; solo llamadas con la llave de
+// servicio. Sin esta guardia la función queda invocable por cualquiera desde
+// Internet (el gateway no exige cabecera).
+const __moviOkSecrets = new Set<string>();
+
+function __jwtRole(bearer: string): string {
+  try {
+    const b64 = bearer.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)));
+    return String(payload?.role ?? "");
+  } catch {
+    return "";
+  }
+}
+
+async function __moviGuard(
+  req: Request,
+  opts: { roles: string[]; allowService: boolean },
+): Promise<Response | null> {
+  const h = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Content-Type": "application/json",
+  };
+  const deny = (status: number, msg: string) =>
+    new Response(JSON.stringify({ success: false, error: msg }), { status, headers: h });
+
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? legacyService;
+  const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  const apikeyHdr = (req.headers.get("apikey") ?? "").trim();
+
+  if (opts.allowService) {
+    for (const k of [bearer, apikeyHdr]) {
+      if (!k) continue;
+      if (legacyService && k === legacyService) return null;
+      if (k.startsWith("sb_secret_")) {
+        if (__moviOkSecrets.has(k)) return null;
+        const r = await fetch(`${url}/auth/v1/admin/users?per_page=1`, { headers: { apikey: k } });
+        await r.body?.cancel();
+        if (r.ok) {
+          __moviOkSecrets.add(k);
+          return null;
+        }
+      }
+      // El gateway convierte una llave sb_secret_ en un JWT con role=service_role.
+      if (k.startsWith("eyJ") && __jwtRole(k) === "service_role") {
+        if (__moviOkSecrets.has(k)) return null;
+        const r = await fetch(`${url}/auth/v1/admin/users?per_page=1`, {
+          headers: { Authorization: `Bearer ${k}`, apikey: anon },
+        });
+        await r.body?.cancel();
+        if (r.ok) {
+          __moviOkSecrets.add(k);
+          return null;
+        }
+      }
+    }
+  }
+
+  if (!bearer || !bearer.startsWith("eyJ")) return deny(401, "No autenticado");
+  if (opts.roles.length === 0) return deny(403, "No autorizado");
+  const ur = await fetch(`${url}/auth/v1/user`, {
+    headers: { Authorization: `Bearer ${bearer}`, apikey: anon },
+  });
+  if (!ur.ok) {
+    await ur.body?.cancel();
+    return deny(401, "No autenticado");
+  }
+  const user = await ur.json();
+  if (!user?.id) return deny(401, "No autenticado");
+  const q = await fetch(
+    `${url}/rest/v1/usuarios?id=eq.${encodeURIComponent(user.id)}&select=rol,activo,is_deleted`,
+    { headers: { Authorization: `Bearer ${legacyService}`, apikey: legacyService } },
+  );
+  const rows = q.ok ? await q.json() : [];
+  const me = Array.isArray(rows) ? rows[0] : null;
+  if (!me || me.activo === false || me.is_deleted === true || !opts.roles.includes(me.rol)) {
+    return deny(403, "No autorizado");
+  }
+  return null;
+}
+// ===== fin guardia =====
 
 function buildRequest(method: string, path: string, bodyStr: string, extra: string[]): Uint8Array {
   const bodyBytes = new TextEncoder().encode(bodyStr);
@@ -86,7 +180,10 @@ function buildRequest(method: string, path: string, bodyStr: string, extra: stri
   return out;
 }
 
-async function pbxRequest(path: string, opts: { method?: string; body?: string; websession?: string }): Promise<{ bodyText: string; setCookie?: string }> {
+async function pbxRequest(
+  path: string,
+  opts: { method?: string; body?: string; websession?: string },
+): Promise<{ bodyText: string; setCookie?: string }> {
   const method = (opts.method ?? "GET").toUpperCase();
   const extra: string[] = [];
   if (opts.websession) extra.push(`Cookie: websession=${opts.websession}`);
@@ -138,16 +235,16 @@ async function pbxLogout(websession: string): Promise<void> {
 }
 
 function mxDate(d: Date): string {
-  // MM/DD/YYYY HH:mm:ss in Mexico City local time (UTC-6, no DST since 2022)
+  // DD/MM/YYYY HH:mm:ss en hora de México (UTC-6, sin horario de verano desde 2022).
   const l = new Date(d.getTime() - 6 * 3600000);
   const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(l.getUTCMonth()+1)}/${p(l.getUTCDate())}/${l.getUTCFullYear()} ${p(l.getUTCHours())}:${p(l.getUTCMinutes())}:${p(l.getUTCSeconds())}`;
+  return `${p(l.getUTCDate())}/${p(l.getUTCMonth() + 1)}/${l.getUTCFullYear()} ${p(l.getUTCHours())}:${p(l.getUTCMinutes())}:${p(l.getUTCSeconds())}`;
 }
 
 function parseMx(raw: string): string {
-  const m = raw.match(/(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})/); // MM/DD/YYYY HH:mm:ss
+  const m = raw.match(/(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})/); // DD/MM/YYYY HH:mm:ss
   if (!m) return new Date().toISOString();
-  return new Date(Date.UTC(+m[3], +m[1]-1, +m[2], +m[4]+6, +m[5], +m[6])).toISOString();
+  return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4] + 6, +m[5], +m[6])).toISOString();
 }
 
 async function getCdr(websession: string, startStr: string, endStr: string): Promise<Record<string, unknown>[]> {
@@ -222,6 +319,9 @@ function variants(raw: string): string[] {
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 200, headers: cors });
 
+  const __denied = await __moviGuard(req, { roles: [], allowService: true });
+  if (__denied) return __denied;
+
   const pbxUser = (Deno.env.get("YEASTAR_PBX_USERNAME") || "").trim();
   const pbxPassRaw = (Deno.env.get("YEASTAR_PBX_PASSWORD_ENCODED") || "").trim();
   const pbxPass = pbxPassRaw || ENCODED_FALLBACK;
@@ -295,9 +395,21 @@ Deno.serve(async (req: Request) => {
         .eq("extension_telefonica", ext).limit(1);
       const uid: string | null = (ur?.[0] as any)?.id ?? null;
 
+      // Llamada interna (ext a ext, ej. una transferencia): call_from_number es
+      // la extensión del que llama, no un número externo. Se muestra ext+nombre
+      // y NO se ofrece CTA de llamar/WhatsApp (no aplica).
+      const isInternalCaller = caller !== "Desconocido" && /^\d{3,4}$/.test(caller);
       let callerName: string | null = null;
       let callerUid: string | null = null;
-      if (caller !== "Desconocido") {
+      if (isInternalCaller) {
+        const { data: cur } = await db.from("usuarios")
+          .select("id,nombre,nombre_completo").eq("extension_telefonica", caller).limit(1);
+        if (cur?.[0]) {
+          const u = cur[0] as any;
+          callerUid = u.id ?? null;
+          callerName = u.nombre_completo || u.nombre || null;
+        }
+      } else if (caller !== "Desconocido") {
         for (const v of variants(caller)) {
           const { data: um } = await db.from("usuarios")
             .select("id,nombre_completo,nombre,apellido")
@@ -322,7 +434,9 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      const disp = callerName ? `${callerName} (${caller})` : caller;
+      const disp = isInternalCaller
+        ? (callerName ? `${callerName} (ext. ${caller})` : `ext. ${caller}`)
+        : (callerName ? `${callerName} (${caller})` : caller);
       const templateVars = {
         extension: ext,
         caller_number: caller,
@@ -343,8 +457,10 @@ Deno.serve(async (req: Request) => {
           await db.from("notificaciones").insert({
             tipo: "llamada_perdida", titulo,
             mensaje: msgBody,
-            accion_url: "/admin/telefonia", leida: false, usuario_id: uid,
-            metadata: { caller_number: caller, caller_name: callerName, extension: ext },
+            // Llamada interna: sin CTA, solo se muestra ext+nombre en el mensaje.
+            accion_url: isInternalCaller ? null : "/admin/telefonia",
+            leida: false, usuario_id: uid,
+            metadata: { caller_number: caller, caller_name: callerName, extension: ext, is_internal: isInternalCaller },
           });
           try {
             await fetch(`${sbUrl}/functions/v1/send-push-notification`, {

@@ -5,11 +5,11 @@ import {
   Key,
   Landmark,
   Monitor,
-  Calendar,
   Trophy,
   PackageCheck,
   FileSearch,
   Wrench,
+  Fingerprint,
   ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -86,17 +86,6 @@ const HERRAMIENTAS_MODULES: ModuleCardConfig[] = [
     shadowHover: 'hover:shadow-[0_12px_32px_-8px_rgba(139,92,246,0.25)]',
   },
   {
-    path: '/vacaciones',
-    label: 'Vacaciones',
-    description: 'Control de días disponibles, solicitud de periodos vacacionales y flujo de aprobaciones.',
-    icon: Calendar,
-    gradient: 'from-rose-500 via-pink-500 to-red-500',
-    bgLight: 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/50 dark:border-rose-800/40',
-    iconColor: 'text-rose-600 dark:text-rose-400',
-    borderHover: 'hover:border-rose-400/60 dark:hover:border-rose-500/50',
-    shadowHover: 'hover:shadow-[0_12px_32px_-8px_rgba(244,63,94,0.25)]',
-  },
-  {
     path: '/mi-progreso',
     label: 'Mi Progreso',
     description: 'Gamificación de metas, ranking de agentes, niveles alcanzados y recompensas Jiro Coins.',
@@ -128,6 +117,17 @@ const HERRAMIENTAS_MODULES: ModuleCardConfig[] = [
     iconColor: 'text-neutral-700 dark:text-neutral-300',
     borderHover: 'hover:border-neutral-400/60 dark:hover:border-neutral-500/50',
     shadowHover: 'hover:shadow-[0_12px_32px_-8px_rgba(100,116,139,0.25)]',
+  },
+  {
+    path: '/asistencia',
+    label: 'Control de Asistencia',
+    description: 'Registro de entrada y salida, horarios, modalidad y ubicación por empleado.',
+    icon: Fingerprint,
+    gradient: 'from-indigo-600 via-blue-600 to-sky-500',
+    bgLight: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/40',
+    iconColor: 'text-indigo-600 dark:text-indigo-400',
+    borderHover: 'hover:border-indigo-400/60 dark:hover:border-indigo-500/50',
+    shadowHover: 'hover:shadow-[0_12px_32px_-8px_rgba(99,102,241,0.25)]',
   },
 ];
 

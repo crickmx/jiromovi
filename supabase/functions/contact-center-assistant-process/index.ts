@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -103,11 +104,11 @@ Responde SOLO JSON:
 {"extracted_fields":{"campo":{"value":"valor","confidence":0.9,"source":"user_message"}},"is_correction":false,"corrected_field":null,"is_skip_request":false,"skipped_reason":null,"is_confirmation":null}`;
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetch(`${iaBaseUrl()}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${openaiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
+        model: iaModeloTexto(),
         messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
         max_tokens: 400,
         temperature: 0.1,
@@ -501,7 +502,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const openaiKey = Deno.env.get("OPENAI_API_KEY") || null;
+    const openaiKey = iaKey() || null;
     const body = await req.json();
     const { action } = body;
 

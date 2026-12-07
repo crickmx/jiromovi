@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -190,7 +191,7 @@ Deno.serve(async (req: Request) => {
           active_clients: 0,
           alerts_generated: 0,
           opportunities_generated: 0,
-          ai_available: !!Deno.env.get("OPENAI_API_KEY"),
+          ai_available: !!iaKey(),
           ai_used: false,
           role,
           generated_at: new Date().toISOString(),
@@ -296,7 +297,7 @@ Deno.serve(async (req: Request) => {
 
     // 9. Try AI enhancement (non-blocking)
     let aiSummary: string | null = null;
-    const openaiKey = Deno.env.get("OPENAI_API_KEY");
+    const openaiKey = iaKey();
     if (openaiKey && (alerts.length > 0 || opportunities.length > 0)) {
       try {
         aiSummary = await generateAISummary(
@@ -649,14 +650,14 @@ async function generateAISummary(
 
 Responde en espanol, en un tono profesional y conciso. Enfocate en acciones prioritarias para ${context.userName}.`;
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetch(`${iaBaseUrl()}/chat/completions`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "gpt-4o-mini",
+      model: iaModeloTexto(),
       messages: [{ role: "user", content: prompt }],
       max_tokens: 300,
       temperature: 0.7,

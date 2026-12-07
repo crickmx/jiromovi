@@ -535,7 +535,11 @@ export async function generateBulkSyncPreview(): Promise<BulkSyncPreviewItem[]> 
 
   for (const u of usuarios) {
     const oficina = u.oficina as any;
-    const existingExt = asignacionMap.get(u.id);
+    // El mapeo real extensión↔usuario vive en `usuarios.extension_telefonica`
+    // (lo escribe el módulo al asignar); `telefonia_usuarios` sólo cubre una
+    // parte. Si se ignora, el preview propone extensiones nuevas a personas que
+    // ya tienen una en el conmutador.
+    const existingExt = asignacionMap.get(u.id) ?? u.extension_telefonica ?? null;
     const rango = rangoMap.get(u.oficina_id!);
 
     if (existingExt) {

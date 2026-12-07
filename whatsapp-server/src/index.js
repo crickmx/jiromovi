@@ -30,6 +30,15 @@ if (API_KEY === ADMIN_API_KEY) {
 const sessionManager = new SessionManager();
 const supabaseSync = new SupabaseSync();
 
+// Latido: cada minuto comprueba que las sesiones que dicen 'connected' tengan
+// el socket realmente abierto. Sin esto, una caída que no dispara
+// `connection.update` deja WhatsApp mudo y la pantalla diciendo "conectado".
+setInterval(() => {
+  sessionManager.vigilarSesiones(supabaseSync).catch((err) => {
+    console.error('[Vigilante] error:', err.message);
+  });
+}, 60 * 1000);
+
 const limiterOptions = {
   standardHeaders: 'draft-7',
   legacyHeaders: false,
@@ -91,7 +100,7 @@ app.get('/health', (req, res) => {
     storage: credencialesEnDisco(),
     // Marca de despliegue: si no aparece en /health, Railway sigue con la
     // versión anterior y los cambios del servidor no están corriendo.
-    build: '2026-11-25-creds-en-storage',
+    build: '2026-11-30-logs-de-baileys',
   });
 });
 
@@ -108,6 +117,11 @@ app.get('/session/:userId/status', auth, (req, res) => {
     phone: session.phone || null,
     name: session.name || null,
     connectedAt: session.connectedAt || null,
+    // Diagnóstico: un socket "abierto" que no recibe ningún evento no entrega
+    // mensajes aunque diga 'connected'.
+    ws_abierto: session.sock ? (session.sock.ws?.isOpen ?? session.sock.ws?.readyState === 1) : false,
+    segundos_sin_eventos: session.ultimoEvento ? Math.round((Date.now() - session.ultimoEvento) / 1000) : null,
+    eventos: session.contadorEventos || {},
   });
 });
 
@@ -220,11 +234,21 @@ app.get('/session/:userId/messages/:phone', auth, (req, res) => {
 // Useful after reconnect when messages.set / messaging-history.set already fired
 app.post('/session/:userId/sync-history', auth, async (req, res) => {
   const { userId } = req.params;
+  const session = sessionManager.getSession(userId);
+  if (!session || session.status !== 'connected') {
+    return res.status(409).json({ success: false, error: 'Sesión no conectada' });
+  }
+  // Reenviar todo el store puede tardar minutos (descarga la multimedia de cada
+  // mensaje). Se contesta en el acto y sigue en segundo plano: si se espera aquí,
+  // el proxy corta a los 30 s y la pantalla muestra "Signal timed out" mientras
+  // el trabajo continúa igual.
+  const enMemoria = Object.values(session.messageStore || {}).reduce((s, m) => s + m.length, 0);
+  res.json({ success: true, iniciado: true, total: enMemoria });
   try {
     const result = await sessionManager.triggerHistorySync(userId, supabaseSync);
-    res.json({ success: true, ...result });
+    console.log(`[${userId}] sync-history manual terminado:`, JSON.stringify(result));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error(`[${userId}] sync-history manual falló:`, err.message);
   }
 });
 
@@ -273,4 +297,26 @@ for (const senal of ['SIGTERM', 'SIGINT']) {
 app.listen(PORT, () => {
   console.log(`MOVI WhatsApp Server running on port ${PORT}`);
   console.log(`Sessions directory: ./sessions`);
+
+  // Reengancha las sesiones vinculadas al arrancar. El contenedor no conserva
+  // el disco: las credenciales viven en el bucket, y sin este paso un reinicio
+  // de Railway dejaba WhatsApp muerto hasta que alguien pulsara Conectar.
+  setTimeout(async () => {
+    try {
+      const ids = await supabaseSync.sesionesRespaldadas();
+      console.log(`[Arranque] sesiones con credenciales respaldadas: ${ids.length}`);
+      for (const userId of ids) {
+        const actual = sessionManager.getSession(userId);
+        if (actual && actual.status === 'connected') continue;
+        try {
+          const r = await sessionManager.connect(userId, supabaseSync);
+          console.log(`[Arranque] ${userId}: ${r.status}`);
+        } catch (err) {
+          console.error(`[Arranque] ${userId}: ${err.message}`);
+        }
+      }
+    } catch (err) {
+      console.error(`[Arranque] error: ${err.message}`);
+    }
+  }, 3000);
 });

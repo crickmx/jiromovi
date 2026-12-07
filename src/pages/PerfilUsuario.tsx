@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase, supabaseUrl } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import { Save, Upload, User as UserIcon, ArrowLeft, FileText, Briefcase, Link as LinkIcon, FolderOpen, Copy, Check, MapPin, Users } from 'lucide-react';
+import { Save, Upload, User as UserIcon, ArrowLeft, FileText, Briefcase, Link as LinkIcon, FolderOpen, Copy, Check, MapPin, Users, Fingerprint } from 'lucide-react';
+import PerfilAsistenciaTab from '../components/asistencia/PerfilAsistenciaTab';
 import UbicacionPicker from '../components/ubicacion/UbicacionPicker';
 import { CustomFields } from '../components/CustomFields';
 import { PaymentFields } from '../components/PaymentFields';
@@ -40,7 +41,7 @@ export function PerfilUsuario() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<'general' | 'laboral' | 'equipos' | 'accesos' | 'documentos'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'laboral' | 'equipos' | 'accesos' | 'documentos' | 'asistencia'>('general');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [tramiteTeamIds, setTramiteTeamIds] = useState<string[]>([]);
@@ -142,7 +143,6 @@ export function PerfilUsuario() {
       regimen_fiscal_id: formData.regimen_fiscal_id || null,
       banco: formData.banco || undefined,
       clabe: formData.clabe || undefined,
-      dias_vacaciones_disponibles: formData.dias_vacaciones_disponibles ?? 0,
       updated_at: new Date().toISOString(),
     };
 
@@ -288,6 +288,7 @@ export function PerfilUsuario() {
     { id: 'general' as const, label: 'Información General', icon: FileText },
     { id: 'laboral' as const, label: 'Datos Laborales', icon: Briefcase },
     ...(isAdmin && puedeTenerEquiposTramite(formData.rol) ? [{ id: 'equipos' as const, label: 'Equipos', icon: Users }] : []),
+    ...(isAdmin ? [{ id: 'asistencia' as const, label: 'Asistencia', icon: Fingerprint }] : []),
     { id: 'accesos' as const, label: 'Accesos y Enlaces', icon: LinkIcon },
     { id: 'documentos' as const, label: 'Expediente', icon: FolderOpen },
   ];
@@ -672,24 +673,6 @@ export function PerfilUsuario() {
                       />
                       <p className="text-xs text-neutral-500 dark:text-white/55 mt-1">Modelo y detalles del equipo celular asignado</p>
                     </div>
-                    <div>
-                      <label className="block text-sm font-medium text-neutral-700 dark:text-white/70 mb-2">
-                        Días de Vacaciones Disponibles
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="50"
-                        value={formData.dias_vacaciones_disponibles ?? 0}
-                        onChange={(e) => {
-                          const value = parseInt(e.target.value) || 0;
-                          const clampedValue = Math.max(0, Math.min(50, value));
-                          setFormData({ ...formData, dias_vacaciones_disponibles: clampedValue });
-                        }}
-                        className="w-full px-4 py-2.5 text-sm bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
-                      />
-                      <p className="text-xs text-neutral-500 dark:text-white/55 mt-1">Días disponibles: 0 - 50</p>
-                    </div>
                   </div>
 
                   {/* seguros.express — habilitación + ubicación */}
@@ -763,6 +746,10 @@ export function PerfilUsuario() {
                     onStateChange={setTramiteTeamState}
                   />
                 </div>
+              )}
+
+              {activeTab === 'asistencia' && id && (
+                <PerfilAsistenciaTab usuarioId={id} />
               )}
 
               {activeTab === 'accesos' && (

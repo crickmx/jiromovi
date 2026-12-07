@@ -10,6 +10,8 @@ const MutuusLanding = lazy(() => import('../landings/mutuus/MutuusLanding'));
 
 // Top-level MOVI pages
 const MoviDashboard = lazy(() => import('./Dashboard'));
+const Asistencia = lazy(() => import('./Asistencia'));
+const AsistenciaRRHH = lazy(() => import('./AsistenciaRRHH'));
 const Chava = lazy(() => import('./Chava'));
 const Store = lazy(() => import('./Store'));
 const StoreCarrito = lazy(() => import('./StoreCarrito'));
@@ -74,7 +76,6 @@ const ComisionesUploadNuevo = lazy(() => import('./ComisionesUploadNuevo'));
 const ComisionesPrepararLote = lazy(() => import('./ComisionesPrepararLote'));
 const ComisionesLote = lazy(() => import('./ComisionesLote'));
 const EspacioJiro = lazy(() => import('./EspacioJiro'));
-const Vacaciones = lazy(() => import('./Vacaciones'));
 const AccesosNacional = lazy(() => import('./AccesosNacional'));
 
 // Mercadotecnia
@@ -198,6 +199,8 @@ export default function MoviFullRoutes({ landingEnRaiz = false }: { landingEnRai
         {/* All authenticated MOVI routes — wrapped in Layout + providers */}
         <Route element={<LayoutShell />}>
           <Route path="/dashboard" element={<ProtectedRoute><MoviDashboard /></ProtectedRoute>} />
+          <Route path="/asistencia" element={<ProtectedRoute><Asistencia /></ProtectedRoute>} />
+          <Route path="/asistencia/rrhh" element={<ProtectedRoute><AsistenciaRRHH /></ProtectedRoute>} />
           <Route path="/chava" element={<ProtectedRoute><Chava /></ProtectedRoute>} />
           <Route path="/agenda" element={<ProtectedRoute><Navigate to="/mercadotecnia/agenda" replace /></ProtectedRoute>} />
           <Route path="/store" element={<ProtectedRoute><Store /></ProtectedRoute>} />
@@ -265,6 +268,8 @@ export default function MoviFullRoutes({ landingEnRaiz = false }: { landingEnRai
           {/* Central de Produccion */}
           <Route path="/produccion" element={<ProtectedRoute><BonosPage /></ProtectedRoute>} />
           <Route path="/produccion/reportes-sicas-ccj" element={<ProtectedRoute requireAdmin><BonosPage /></ProtectedRoute>} />
+          {/* Conciliador de cobranza: CP decide el acceso (Ejecutivo Mesa de Control / admin) */}
+          <Route path="/produccion/conciliador" element={<ProtectedRoute><BonosPage /></ProtectedRoute>} />
           {/* Legacy production route redirects */}
           <Route path="/produccion/*" element={<Navigate to="/produccion" replace />} />
           <Route path="/mi-produccion-sicas-live" element={<Navigate to="/produccion" replace />} />
@@ -279,7 +284,7 @@ export default function MoviFullRoutes({ landingEnRaiz = false }: { landingEnRai
 
           {/* Operaciones */}
           <Route path="/espacio-jiro" element={<ProtectedRoute><EspacioJiro /></ProtectedRoute>} />
-          <Route path="/vacaciones" element={<ProtectedRoute><Vacaciones /></ProtectedRoute>} />
+          <Route path="/vacaciones" element={<Navigate to="/asistencia" replace />} />
           <Route path="/accesos-nacional" element={<ProtectedRoute><AccesosNacional /></ProtectedRoute>} />
 
           {/* Mercadotecnia */}
