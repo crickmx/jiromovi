@@ -168,6 +168,11 @@ export interface UserWebPageBranding {
   primary_color: string;
   secondary_color: string;
   custom_text: string;
+  // Contacto comercial mostrado en la página pública (/<slug>). Si van vacíos,
+  // la página usa el correo y celular laborales del usuario. No reemplazan el
+  // registro interno (usuarios.email_laboral / celular_laboral).
+  email_comercial: string | null;
+  whatsapp_comercial: string | null;
 }
 
 // Lee solo la marca (colores + "Sobre mí") sin las relaciones de aseguradoras/ramos.
@@ -175,7 +180,7 @@ export interface UserWebPageBranding {
 export async function getUserWebPageBranding(userId: string): Promise<UserWebPageBranding | null> {
   const { data, error } = await supabase
     .from('user_web_pages')
-    .select('primary_color, secondary_color, custom_text')
+    .select('primary_color, secondary_color, custom_text, email_comercial, whatsapp_comercial')
     .eq('user_id', userId)
     .maybeSingle();
 
@@ -185,7 +190,9 @@ export async function getUserWebPageBranding(userId: string): Promise<UserWebPag
   return {
     primary_color: data.primary_color,
     secondary_color: data.secondary_color,
-    custom_text: data.custom_text || ''
+    custom_text: data.custom_text || '',
+    email_comercial: data.email_comercial ?? null,
+    whatsapp_comercial: data.whatsapp_comercial ?? null
   };
 }
 
@@ -207,7 +214,9 @@ export async function saveUserWebPageBranding(
       .update({
         primary_color: branding.primary_color,
         secondary_color: branding.secondary_color,
-        custom_text: branding.custom_text
+        custom_text: branding.custom_text,
+        email_comercial: branding.email_comercial,
+        whatsapp_comercial: branding.whatsapp_comercial
       })
       .eq('id', existingPage.id);
 
@@ -220,6 +229,8 @@ export async function saveUserWebPageBranding(
         primary_color: branding.primary_color,
         secondary_color: branding.secondary_color,
         custom_text: branding.custom_text,
+        email_comercial: branding.email_comercial,
+        whatsapp_comercial: branding.whatsapp_comercial,
         is_published: true
       });
 
