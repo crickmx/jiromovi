@@ -328,6 +328,30 @@ export default function CentroContactoUnificado() {
     return () => window.clearInterval(id);
   }, [userId, loadConnectionStatus]);
 
+  // ── Al abrir una conversación deja de estar sin leer ────────────
+  // El indicador vive en `unreadCount`. Para wa_personal eso es
+  // `whatsapp_conversations.unread_count`, que mantiene el trigger
+  // `wa_contar_mensaje` (+1 por entrante, 0 al contestar): si no se baja a 0
+  // aquí, el badge reaparece al recargar. Para wa_movi el hilo marca
+  // `read_at` (mark_contact_messages_read) y el contador se recalcula.
+  const marcarConversacionLeida = useCallback((conv: UnifiedConversation) => {
+    if (!conv || conv.unreadCount <= 0) return;
+    setConversations(prev => prev.map(c => (c.id === conv.id ? { ...c, unreadCount: 0 } : c)));
+    if (conv.channel === 'wa_personal') {
+      void supabase
+        .from('whatsapp_conversations')
+        .update({ unread_count: 0 })
+        .eq('id', conv.sourceId);
+    }
+  }, []);
+
+  const handleSelectConversation = useCallback((conv: UnifiedConversation) => {
+    setSelected(conv.unreadCount > 0 ? { ...conv, unreadCount: 0 } : conv);
+    setShowContactPanel(false);
+    setMobileView('thread');
+    marcarConversacionLeida(conv);
+  }, [marcarConversacionLeida]);
+
   // ── Deep link desde "Llamada perdida": ?telefono=&nombre= ────────
   const deepLinkHandledRef = useRef(false);
   useEffect(() => {
@@ -341,7 +365,7 @@ export default function CentroContactoUnificado() {
 
     setSubTab('conversations');
     if (existing) {
-      setSelected(existing);
+      handleSelectConversation(existing);
     } else {
       setSelected({
         id: `wa_movi:${target}`,
@@ -361,7 +385,7 @@ export default function CentroContactoUnificado() {
     }
     setMobileView('thread');
     setSearchParams({}, { replace: true });
-  }, [searchParams, loading, conversations, userId, setSearchParams]);
+  }, [searchParams, loading, conversations, userId, setSearchParams, handleSelectConversation]);
 
   // ── Realtime subscriptions ───────────────────────────────────────
   useEffect(() => {
@@ -465,12 +489,6 @@ export default function CentroContactoUnificado() {
       setSyncResult(`Sincronizado: ${result?.synced || 0} conversaciones actualizadas`);
       loadAll();
     }
-  };
-
-  const handleSelectConversation = (conv: UnifiedConversation) => {
-    setSelected(conv);
-    setShowContactPanel(false);
-    setMobileView('thread');
   };
 
   // ── WA MOVI status (always active) ──────────────────────────────
