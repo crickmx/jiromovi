@@ -688,11 +688,13 @@ Deno.serve(async (req: Request) => {
     // Also log to correo_historial_envios for email
     if (emailSent || emailError) {
       const { error: historialError } = await supabase.from("correo_historial_envios").insert({
+        tipo_notificacion_codigo: event_key,
         tipo_codigo: event_key,
         canal_envio: "correo",
         destinatario_email: userEmail || null,
         destinatario_nombre: `${user.nombre || ""} ${user.apellidos || ""}`.trim() || null,
         usuario_id: user_id,
+        destinatario_id: user_id,
         asunto: renderedSubject,
         estado: emailSent ? "enviado" : "fallido",
         proveedor: "resend",
@@ -708,12 +710,14 @@ Deno.serve(async (req: Request) => {
     // Also log to correo_historial_envios for whatsapp
     if (whatsappSent || (whatsappError && whatsappError !== "User has no phone" && whatsappError !== "No WhatsApp channel configured")) {
       const { error: historialError } = await supabase.from("correo_historial_envios").insert({
+        tipo_notificacion_codigo: event_key,
         tipo_codigo: event_key,
         canal_envio: "whatsapp",
         destinatario_email: null,
         destinatario_nombre: `${user.nombre || ""} ${user.apellidos || ""}`.trim() || null,
         numero_destino: userPhone || null,
         usuario_id: user_id,
+        destinatario_id: user_id,
         asunto: null,
         estado: whatsappSent ? "enviado" : "fallido",
         proveedor: "wazzup24",
