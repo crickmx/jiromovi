@@ -31,14 +31,12 @@ import { VendedorSections } from '../components/dashboard/VendedorSections';
 import { GerenteSections } from '../components/dashboard/GerenteSections';
 import { DireccionSections } from '../components/dashboard/DireccionSections';
 import { EjecutivoSections } from '../components/dashboard/EjecutivoSections';
-import { isBetaHost } from '../lib/betaAccess';
 import { ZocaloCard } from '../components/ui/zocalo-card';
 
-// ── Tarjetas que sólo viven en beta ─────────────────────────────────────
-// La base es la misma para beta y producción, así que estas tarjetas no son
-// filas de dashboard_vcards (producción las vería): van en código y se filtran
-// por entorno con isBetaHost(). Para publicarlas, muévelas a la tabla.
-const VCARDS_SOLO_BETA: DashboardVcard[] = [
+// ── Tarjetas de módulos de plataforma ───────────────────────────────────
+// No son filas de dashboard_vcards: viven en código para no depender de la
+// tabla. Se filtran por module_visibility (visibleFor) igual que las demás.
+const VCARDS_MODULO: DashboardVcard[] = [
   {
     id: 'solo-beta-saludtoday',
     card_key: 'saludtoday',
@@ -54,8 +52,8 @@ const VCARDS_SOLO_BETA: DashboardVcard[] = [
   },
 ];
 
-// Tarjetas beta que además son SÓLO para Administrador (la config de asistencia).
-const VCARDS_SOLO_BETA_ADMIN: DashboardVcard[] = [
+// Tarjetas que además son SÓLO para Administrador (la config de asistencia).
+const VCARDS_ADMIN: DashboardVcard[] = [
   {
     id: 'solo-beta-asistencia-rrhh',
     card_key: 'asistencia_rrhh',
@@ -485,13 +483,11 @@ export default function Dashboard() {
   const visibleFor = (moduleKey: string) =>
     isVisible(moduleKey, usuario.rol, usuario.oficina_id, usuario.id);
 
-  const vcardsEntorno = isBetaHost()
-    ? [
-        ...vcards,
-        ...VCARDS_SOLO_BETA,
-        ...(usuario.rol === 'Administrador' ? VCARDS_SOLO_BETA_ADMIN : []),
-      ].sort((a, b) => a.orden - b.orden)
-    : vcards;
+  const vcardsEntorno = [
+    ...vcards,
+    ...VCARDS_MODULO,
+    ...(usuario.rol === 'Administrador' ? VCARDS_ADMIN : []),
+  ].sort((a, b) => a.orden - b.orden);
 
   const enabledVcards = vcardsEntorno
     .filter(v => v.activa)

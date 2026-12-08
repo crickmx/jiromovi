@@ -1,6 +1,5 @@
 import { LayoutDashboard, Briefcase, Wrench, Palette, TrendingUp, GraduationCap, Settings, ClipboardList, FolderInput as FormInput, Headphones, Trophy, Car, BookOpen, Users, Key, Calendar, CalendarDays, ShoppingBag, BookUser, Wallet, Megaphone, Globe, Bot, ChartLine, Video, BadgeCheck, Calculator, Mail, MessageSquare, Bell, Brain, Database, HardDrive, Phone, BrainCircuit, Monitor, Newspaper, PackageCheck, FileSearch, MessageCircle, Building2, House, HeartPulse, HeartHandshake, SlidersHorizontal, Stethoscope, Cog, Landmark, Paintbrush, Fingerprint, MonitorPlay, UserCheck, Upload, LayoutTemplate, Percent, Receipt, GitBranch, PenLine, ArrowLeftRight, SearchCode, UserCog, LayoutGrid, LibraryBig, Workflow, Clock, Camera, Sparkles, Bookmark, PanelLeft, Bug, Zap, Rocket, FileSpreadsheet, UserPlus, FileSignature, BarChart3, Store, Package, Crown, Tags, Settings2, ListTree, FileText } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { isBetaHost } from './betaAccess';
 
 export type WorkspaceId =
   | 'herramientas'
@@ -22,8 +21,6 @@ export interface WorkspaceNavItem {
   visibleTo: UserRole[];
   matchPrefix?: boolean;
   excludePrefixes?: string[];
-  /** Módulo que por ahora sólo existe en beta.movi.digital (ver RUTAS_SOLO_BETA). */
-  soloBeta?: boolean;
   /** Solo si Central de Producción le habilitó el Conciliador (ver tieneConciliadorCP). */
   requiereConciliador?: boolean;
 }
@@ -90,9 +87,9 @@ const WORKSPACE_HERRAMIENTAS: WorkspaceDefinition = {
     { path: '/mi-progreso', label: 'Mi Progreso', icon: Trophy, visibleTo: NO_EMPLEADO_AGENTE },
     { path: '/entrega-polizas', label: 'Entrega Pólizas', icon: PackageCheck, visibleTo: NOT_AGENT },
     { path: '/lector-qualitas', label: 'Lector Qualitas', icon: FileSearch, visibleTo: NOT_AGENT },
-    // Control de Asistencia (sólo beta). Se activa por usuario desde su expediente
+    // Control de Asistencia. Se activa por usuario desde su expediente
     // (reglas module_visibility por rol en la base la ocultan por defecto a Empleado/Gerente).
-    { path: '/asistencia', label: 'Control de Asistencia', icon: Fingerprint, visibleTo: NOT_AGENT, soloBeta: true, matchPrefix: true, excludePrefixes: ['/asistencia/rrhh'] },
+    { path: '/asistencia', label: 'Control de Asistencia', icon: Fingerprint, visibleTo: NOT_AGENT, matchPrefix: true, excludePrefixes: ['/asistencia/rrhh'] },
   ],
 };
 
@@ -125,8 +122,8 @@ const WORKSPACE_COTIZAR: WorkspaceDefinition = {
     { path: '/cotizar/multicotizador', label: 'Multicotizador', icon: Car, visibleTo: ALL_ROLES },
     { path: '/cotizar/multicotizador-gmm', label: 'Multicotizador GMM', icon: Stethoscope, visibleTo: ALL_ROLES },
     // salud.today (membresías de salud y asistencias) es emisión, no cotización,
-    // pero vive en la sección de Cotizar. Por ahora SÓLO en beta.
-    { path: '/saludtoday', label: 'salud.today', icon: HeartHandshake, visibleTo: ALL_ROLES, soloBeta: true },
+    // pero vive en la sección de Cotizar.
+    { path: '/saludtoday', label: 'salud.today', icon: HeartHandshake, visibleTo: ALL_ROLES },
     { path: '/cotizar/auna-oncologico', label: 'Auna Oncológico', icon: HeartPulse, visibleTo: ALL_ROLES },
   ],
 };
@@ -229,7 +226,7 @@ const WORKSPACE_ADMIN: WorkspaceDefinition = {
     { path: '/admin/asistentes', label: 'Entrenamiento IA', icon: Bot, visibleTo: ADMIN_GERENTE, matchPrefix: true },
     { path: '/admin/automatizacion-ia', label: 'Robots IA', icon: Workflow, visibleTo: ADMIN_ONLY, matchPrefix: true },
     { path: '/admin/chava-ia', label: 'Auditoría IA', icon: Brain, visibleTo: ADMIN_ONLY },
-    { path: '/asistencia/rrhh', label: 'Control de Asistencia · RRHH', icon: Fingerprint, visibleTo: ADMIN_ONLY, soloBeta: true },
+    { path: '/asistencia/rrhh', label: 'Control de Asistencia · RRHH', icon: Fingerprint, visibleTo: ADMIN_ONLY },
   ],
 };
 
@@ -392,7 +389,6 @@ export function isWorkspaceVisible(ws: WorkspaceDefinition, userRole: UserRole):
 }
 
 export function isItemVisible(item: WorkspaceNavItem, userRole: UserRole): boolean {
-  if (item.soloBeta && !isBetaHost()) return false;
   if (item.requiereConciliador && !tieneConciliadorCP()) return false;
   if (item.visibleTo.length === 0) return true;
   return item.visibleTo.includes(userRole);
