@@ -434,12 +434,15 @@ export function UnifiedConversationThread({ conversation, onBack, currentUserId,
           };
         }));
 
-        // Mark as read
+        // Mark as read. Se pasa la llave de ESTA conversación (`sourceId`, la
+        // misma que arma mergeConversations) para que sólo se apaguen sus
+        // mensajes: sin ella el RPC limpiaba todos los del asesor.
         if (conversation.agentUserId === currentUserId) {
           try {
             await supabase.rpc('mark_contact_messages_read', {
               p_agent_user_id: conversation.agentUserId,
               p_user_id: currentUserId,
+              p_conv_key: conversation.sourceId,
             });
           } catch {}
         }
