@@ -524,11 +524,15 @@ Deno.serve(async (req: Request) => {
             .eq("is_active", true)
             .maybeSingle();
 
+          // Fuente única de canales: `correo_tipos_notificacion`, el catálogo que
+          // edita la pantalla Admin › Transaccionales. Antes se leía
+          // `notification_events_catalog` y los dos podían contradecirse (el
+          // dispatcher apagaba un canal que la configuración daba por encendido).
           const { data: eventConfig } = await supabase
-            .from("notification_events_catalog")
-            .select("enable_email, enable_whatsapp, enable_in_app")
-            .eq("event_code", job.event_code)
-            .eq("active", true)
+            .from("correo_tipos_notificacion")
+            .select("enviar_correo, enviar_whatsapp, enviar_notificacion")
+            .eq("codigo", job.event_code)
+            .eq("activo", true)
             .maybeSingle();
 
           if (!template) {
@@ -542,7 +546,7 @@ Deno.serve(async (req: Request) => {
 
           const vars = enrichedPayload as Record<string, string>;
 
-          if (job.channel === "email" && eventConfig?.enable_email !== false) {
+          if (job.channel === "email" && eventConfig?.enviar_correo !== false) {
             if (emailChannel && job.payload?.email) {
               const subject = enhancedSubject || renderTemplate(template.email_subject_template || "", vars);
               let htmlBody = renderTemplate(template.email_body_template || "", vars);
@@ -643,7 +647,7 @@ Deno.serve(async (req: Request) => {
                 .eq("id", job.id);
               failed++;
             }
-          } else if (job.channel === "whatsapp" && eventConfig?.enable_whatsapp !== false) {
+          } else if (job.channel === "whatsapp" && eventConfig?.enviar_whatsapp !== false) {
             if (waChannel && job.payload?.phone) {
               const message = renderTemplate(template.whatsapp_body_template || "", vars);
               let normalizedPhone = (job.payload.phone as string).replace(/[^0-9]/g, "");
@@ -777,10 +781,10 @@ Deno.serve(async (req: Request) => {
     }
 
     const { data: eventConfig } = await supabase
-      .from("notification_events_catalog")
-      .select("enable_email, enable_whatsapp, enable_in_app")
-      .eq("event_code", event_code)
-      .eq("active", true)
+      .from("correo_tipos_notificacion")
+      .select("enviar_correo, enviar_whatsapp, enviar_notificacion")
+      .eq("codigo", event_code)
+      .eq("activo", true)
       .maybeSingle();
 
     const { data: userInfo } = await supabase
@@ -795,7 +799,7 @@ Deno.serve(async (req: Request) => {
     const jobsToCreate = [];
     const idempBase = `${event_code}_${user_id}_${Date.now()}`;
 
-    if (eventConfig?.enable_email !== false && email) {
+    if (eventConfig?.enviar_correo !== false && email) {
       jobsToCreate.push({
         event_code,
         user_id,
@@ -808,7 +812,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (eventConfig?.enable_whatsapp !== false && phone) {
+    if (eventConfig?.enviar_whatsapp !== false && phone) {
       jobsToCreate.push({
         event_code,
         user_id,
