@@ -82,7 +82,7 @@ export const MODULES: CotizadorModule[] = [
     bullets: ['Cotización de autos', 'Múltiples aseguradoras'],
   },
   // No es un comparador: es emisión de membresías. Va al final y con su propio CTA.
-  // El candado de beta lo pone el item del menú (`soloBeta`) vía isItemVisible.
+  // La visibilidad la decide el item del menú vía isItemVisible (module_visibility).
   {
     path: '/saludtoday',
     label: 'salud.today',
