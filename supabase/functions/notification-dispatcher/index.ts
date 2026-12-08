@@ -306,6 +306,88 @@ function renderTemplate(template: string, vars: Record<string, string>): string 
 }
 
 // ============================================================
+// Bitácora de envío
+// ============================================================
+
+interface BitacoraJob {
+  id: string;
+  event_code?: string | null;
+  user_id?: string | null;
+  payload?: Record<string, any> | null;
+}
+
+interface BitacoraArgs {
+  canal: "correo" | "whatsapp";
+  estado: "enviado" | "fallido";
+  proveedor: "resend" | "wazzup24";
+  providerMessageId?: string | null;
+  destinatarioEmail?: string | null;
+  numeroDestino?: string | null;
+  asunto?: string | null;
+  errorMensaje?: string | null;
+  channelId?: string | null;
+  channelName?: string | null;
+  channelType: string;
+  httpStatus?: number | null;
+}
+
+/**
+ * Deja el rastro del envío (o del intento) en las DOS tablas de bitácora:
+ *   · `correo_historial_envios` -> lo que ve el usuario en Admin › Transaccionales.
+ *   · `notification_provider_logs` -> la respuesta cruda del proveedor, para poder
+ *     probar una entrega después.
+ *
+ * 🔴 `tipo_notificacion_codigo` es NOT NULL en `correo_historial_envios` y esta función
+ * lo mandaba como `tipo_codigo` (otra columna), así que TODOS los insert fallaban con
+ * 23502 — y como el `{ error }` de supabase-js no se leía ni se lanza solo, el fallo se
+ * perdía y el job quedaba `sent` sin dejar rastro. Aquí se manda la columna correcta y
+ * se **registra** cualquier error en consola: un aviso enviado sin bitácora ya no puede
+ * pasar desapercibido.
+ */
+async function registrarBitacora(
+  supabase: ReturnType<typeof createClient>,
+  job: BitacoraJob,
+  args: BitacoraArgs,
+): Promise<void> {
+  const providerMessageId = args.providerMessageId ?? null;
+
+  const { error: histErr } = await supabase.from("correo_historial_envios").insert({
+    tipo_notificacion_codigo: job.event_code || null,
+    tipo_codigo: job.event_code || null,
+    canal_envio: args.canal,
+    destinatario_email: args.destinatarioEmail ?? null,
+    destinatario_nombre: job.payload?.nombre_usuario || null,
+    numero_destino: args.numeroDestino ?? null,
+    usuario_id: job.user_id || null,
+    destinatario_id: job.user_id || null,
+    asunto: args.asunto ?? null,
+    estado: args.estado,
+    proveedor: args.proveedor,
+    provider_message_id: providerMessageId,
+    channel_id: args.channelId ?? null,
+    channel_name: args.channelName ?? null,
+    channel_type: args.channelType,
+    error_mensaje: args.errorMensaje ?? null,
+    fecha_envio: new Date().toISOString(),
+  });
+  if (histErr) {
+    console.error(`[notif] correo_historial_envios insert falló (job ${job.id}, ${args.canal}): ${histErr.message}`);
+  }
+
+  const { error: provErr } = await supabase.from("notification_provider_logs").insert({
+    job_id: job.id,
+    provider: args.proveedor,
+    provider_message_id: providerMessageId,
+    http_status: args.httpStatus ?? null,
+    success: args.estado === "enviado",
+    error_message: args.errorMensaje ?? null,
+  });
+  if (provErr) {
+    console.error(`[notif] notification_provider_logs insert falló (job ${job.id}): ${provErr.message}`);
+  }
+}
+
+// ============================================================
 // Attachment helpers
 // ============================================================
 
@@ -386,6 +468,7 @@ Deno.serve(async (req: Request) => {
 
       let processed = 0;
       let failed = 0;
+      let skipped = 0;
 
       for (const job of pendingJobs) {
         try {
@@ -504,24 +587,28 @@ Deno.serve(async (req: Request) => {
 
               if (res.ok) {
                 const resendBody = await res.json();
-                await supabase
+                const { error: jobErr } = await supabase
                   .from("notification_jobs")
-                  .update({ status: "sent", sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+                  .update({
+                    status: "sent",
+                    sent_at: new Date().toISOString(),
+                    provider_message_id: resendBody?.id || null,
+                    last_error: null,
+                    updated_at: new Date().toISOString(),
+                  })
                   .eq("id", job.id);
-                await supabase.from("correo_historial_envios").insert({
-                  tipo_codigo: job.event_code || null,
-                  canal_envio: "correo",
-                  destinatario_email: job.payload?.email || null,
-                  destinatario_nombre: job.payload?.nombre_usuario || null,
-                  usuario_id: job.user_id || null,
-                  asunto: subject,
+                if (jobErr) console.error(`[notif] job update (email sent) falló ${job.id}: ${jobErr.message}`);
+                await registrarBitacora(supabase, job, {
+                  canal: "correo",
                   estado: "enviado",
                   proveedor: "resend",
-                  provider_message_id: resendBody?.id || null,
-                  channel_id: emailChannel.channel_id || null,
-                  channel_name: emailChannel.channel_name || null,
-                  channel_type: "email_resend",
-                  fecha_envio: new Date().toISOString(),
+                  providerMessageId: resendBody?.id || null,
+                  destinatarioEmail: job.payload?.email || null,
+                  asunto: subject,
+                  channelId: emailChannel.channel_id || null,
+                  channelName: emailChannel.channel_name || null,
+                  channelType: "email_resend",
+                  httpStatus: res.status,
                 });
                 processed++;
               } else {
@@ -535,20 +622,17 @@ Deno.serve(async (req: Request) => {
                     updated_at: new Date().toISOString(),
                   })
                   .eq("id", job.id);
-                await supabase.from("correo_historial_envios").insert({
-                  tipo_codigo: job.event_code || null,
-                  canal_envio: "correo",
-                  destinatario_email: job.payload?.email || null,
-                  destinatario_nombre: job.payload?.nombre_usuario || null,
-                  usuario_id: job.user_id || null,
-                  asunto: subject,
+                await registrarBitacora(supabase, job, {
+                  canal: "correo",
                   estado: "fallido",
                   proveedor: "resend",
-                  channel_id: emailChannel.channel_id || null,
-                  channel_name: emailChannel.channel_name || null,
-                  channel_type: "email_resend",
-                  error_mensaje: `Resend ${res.status}: ${errText}`,
-                  fecha_envio: new Date().toISOString(),
+                  destinatarioEmail: job.payload?.email || null,
+                  asunto: subject,
+                  channelId: emailChannel.channel_id || null,
+                  channelName: emailChannel.channel_name || null,
+                  channelType: "email_resend",
+                  errorMensaje: `Resend ${res.status}: ${errText}`,
+                  httpStatus: res.status,
                 });
                 failed++;
               }
@@ -599,25 +683,27 @@ Deno.serve(async (req: Request) => {
                   }
                 }
 
-                await supabase
+                const { error: jobErr } = await supabase
                   .from("notification_jobs")
-                  .update({ status: "sent", sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+                  .update({
+                    status: "sent",
+                    sent_at: new Date().toISOString(),
+                    provider_message_id: waResp.messageId || null,
+                    last_error: null,
+                    updated_at: new Date().toISOString(),
+                  })
                   .eq("id", job.id);
-                await supabase.from("correo_historial_envios").insert({
-                  tipo_codigo: job.event_code || null,
-                  canal_envio: "whatsapp",
-                  destinatario_email: null,
-                  destinatario_nombre: job.payload?.nombre_usuario || null,
-                  numero_destino: chatId,
-                  usuario_id: job.user_id || null,
-                  asunto: null,
+                if (jobErr) console.error(`[notif] job update (whatsapp sent) falló ${job.id}: ${jobErr.message}`);
+                await registrarBitacora(supabase, job, {
+                  canal: "whatsapp",
                   estado: "enviado",
                   proveedor: "wazzup24",
-                  channel_id: waChannel.channel_id || null,
-                  channel_name: waChannel.channel_name || null,
-                  channel_type: "whatsapp_wazzup24",
-                  provider_message_id: waResp.messageId,
-                  fecha_envio: new Date().toISOString(),
+                  providerMessageId: waResp.messageId || null,
+                  numeroDestino: chatId,
+                  channelId: waChannel.channel_id || null,
+                  channelName: waChannel.channel_name || null,
+                  channelType: "whatsapp_wazzup24",
+                  httpStatus: msgRes.status,
                 });
                 processed++;
               } else {
@@ -631,21 +717,16 @@ Deno.serve(async (req: Request) => {
                     updated_at: new Date().toISOString(),
                   })
                   .eq("id", job.id);
-                await supabase.from("correo_historial_envios").insert({
-                  tipo_codigo: job.event_code || null,
-                  canal_envio: "whatsapp",
-                  destinatario_email: null,
-                  destinatario_nombre: job.payload?.nombre_usuario || null,
-                  numero_destino: chatId,
-                  usuario_id: job.user_id || null,
-                  asunto: null,
+                await registrarBitacora(supabase, job, {
+                  canal: "whatsapp",
                   estado: "fallido",
                   proveedor: "wazzup24",
-                  channel_id: waChannel.channel_id || null,
-                  channel_name: waChannel.channel_name || null,
-                  channel_type: "whatsapp_wazzup24",
-                  error_mensaje: `Wazzup ${msgRes.status}: ${errText}`,
-                  fecha_envio: new Date().toISOString(),
+                  numeroDestino: chatId,
+                  channelId: waChannel.channel_id || null,
+                  channelName: waChannel.channel_name || null,
+                  channelType: "whatsapp_wazzup24",
+                  errorMensaje: `Wazzup ${msgRes.status}: ${errText}`,
+                  httpStatus: msgRes.status,
                 });
                 failed++;
               }
@@ -657,12 +738,13 @@ Deno.serve(async (req: Request) => {
               failed++;
             }
           } else {
-            // Disabled channel for this event
+            // Canal apagado por config del evento: no es un envío (no lleva sent_at)
+            // ni un fallo. Antes se marcaba "sent" y eso mentía en la bitácora.
             await supabase
               .from("notification_jobs")
-              .update({ status: "sent", sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+              .update({ status: "skipped", updated_at: new Date().toISOString() })
               .eq("id", job.id);
-            processed++;
+            skipped++;
           }
         } catch (err) {
           await supabase
@@ -679,7 +761,7 @@ Deno.serve(async (req: Request) => {
       }
 
       return new Response(
-        JSON.stringify({ success: true, processed, failed, total: pendingJobs.length }),
+        JSON.stringify({ success: true, processed, failed, skipped, total: pendingJobs.length }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
