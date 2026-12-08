@@ -10,13 +10,13 @@ export function isBetaHost(): boolean {
 }
 
 /**
- * Rutas que por ahora sólo viven en beta. El mismo código sirve a los dos
- * entornos sobre la MISMA base (module_visibility es compartida), así que la
- * única forma de que algo se vea sólo en pruebas es preguntar por el entorno:
- * el menú, los hubs y el dashboard esconden estas rutas fuera de beta.
- * Al publicarlas en producción, basta con quitarlas de esta lista.
+ * Rutas que por ahora sólo viven en beta. Hoy está VACÍA: lo que había sólo en
+ * beta (/saludtoday, /asistencia) se publicó a producción, así que el menú, los
+ * hubs y el dashboard lo muestran en los dos entornos. El mecanismo se conserva
+ * por si algún día hay que volver a esconder algo por entorno: agregar la ruta
+ * aquí la oculta fuera de beta.movi.digital.
  */
-export const RUTAS_SOLO_BETA = ['/saludtoday', '/asistencia'];
+export const RUTAS_SOLO_BETA: string[] = [];
 
 export function esRutaSoloBeta(path: string): boolean {
   return RUTAS_SOLO_BETA.some(p => path === p || path.startsWith(`${p}/`));
