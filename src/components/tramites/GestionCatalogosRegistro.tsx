@@ -301,10 +301,15 @@ export function GestionCatalogosRegistro() {
   const handleDeleteTipo = async (id: string) => {
     const tipo = tiposTramite.find(t => t.id === id);
     if (!tipo) return;
-    const { count } = await supabase
+    const { count, error: countError } = await supabase
       .from('tickets')
       .select('*', { count: 'exact', head: true })
-      .eq('tipo', tipo.value);
+      .eq('tipo_tramite', tipo.value);
+    // Sin conteo no se borra: un fallo aquí se leía como «0 trámites».
+    if (countError) {
+      alert('No se pudo revisar si este tipo tiene trámites. No se eliminó.');
+      return;
+    }
     const n = count || 0;
     const msg = n > 0
       ? `Este tipo tiene ${n} trámite${n !== 1 ? 's' : ''} registrado${n !== 1 ? 's' : ''}. Al eliminarlo esos trámites quedarán sin tipo asignado. ¿Continuar?`
