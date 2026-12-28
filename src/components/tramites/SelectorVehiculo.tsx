@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, Car, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { opcionesDeMarca } from '../../lib/marcasVehiculo';
 
 export interface VehiculoSeleccionado {
   clave_amis?: string;
@@ -145,7 +146,7 @@ export function SelectorVehiculo({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
       <select value={sel.marca ?? ''} onChange={e => cambiar('marca', e.target.value)} disabled={disabled} className={clase}>
         <option value="">{cargando ? 'Cargando marcas…' : 'Marca…'}</option>
-        {marcas.map(m => <option key={m} value={m}>{m}</option>)}
+        {opcionesDeMarca(marcas).map(m => <option key={m.valor} value={m.valor}>{m.etiqueta}</option>)}
         <option value={OTRO}>Otro — no está en el catálogo</option>
       </select>
 
