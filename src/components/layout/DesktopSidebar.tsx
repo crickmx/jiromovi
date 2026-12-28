@@ -87,20 +87,13 @@ export function DesktopSidebar({
   // La barra está expandida si está fijada por el usuario O si tiene el mouse encima
   const isExpanded = isPinned || isHovered;
 
-  // Panel flotante (flyout) que se abre a la DERECHA de la barra al pasar el cursor
-  // sobre una sección. Sustituye —solo para probar— al acordeón que empujaba hacia abajo
-  // los renglones de abajo. El estado es temporal: vive mientras dura el cursor.
+  // Panel flotante (flyout) que se abre a la DERECHA de la barra con clic en la flecha
+  // de una sección. No se abre al pasar el cursor: estorbaba al navegar (TKB33A9).
   const [flyout, setFlyout] = useState<{ ws: WorkspaceDefinition; top: number; alto: number } | null>(null);
-  const [flyoutFijo, setFlyoutFijo] = useState(false);
-  const flyoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const contenedorRef = useRef<HTMLDivElement>(null);
-
-  const cancelarCierreFlyout = () => {
-    if (flyoutTimer.current) { clearTimeout(flyoutTimer.current); flyoutTimer.current = null; }
-  };
+  const flyoutRef = useRef<HTMLDivElement>(null);
 
   const abrirFlyout = (ws: WorkspaceDefinition) => (e: React.MouseEvent<HTMLElement>) => {
-    cancelarCierreFlyout();
     const caja = contenedorRef.current;
     const fila = (e.currentTarget as HTMLElement).closest('[data-ws-row]') as HTMLElement | null;
     const r = (fila ?? (e.currentTarget as HTMLElement)).getBoundingClientRect();
@@ -117,21 +110,16 @@ export function DesktopSidebar({
     setFlyout({ ws, top, alto });
   };
 
-  const cerrarFlyoutAhora = () => { cancelarCierreFlyout(); setFlyout(null); setFlyoutFijo(false); };
+  const cerrarFlyoutAhora = () => setFlyout(null);
 
-  const programarCierreFlyout = () => {
-    cancelarCierreFlyout();
-    if (flyoutFijo) return;
-    flyoutTimer.current = setTimeout(() => setFlyout(null), 140);
-  };
-
-  // Esc cierra el panel fijado; un clic fuera también.
+  // Esc cierra el panel; un clic fuera de él (también en el resto del menú) también.
   useEffect(() => {
     if (!flyout) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (flyoutTimer.current) clearTimeout(flyoutTimer.current); setFlyout(null); setFlyoutFijo(false); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFlyout(null); };
     const onDown = (e: MouseEvent) => {
-      const caja = contenedorRef.current;
-      if (caja && !caja.contains(e.target as Node)) { setFlyout(null); setFlyoutFijo(false); }
+      const t = e.target as Element;
+      // La flecha abre/cierra sola: no cerrar aquí o se reabriría con su mismo clic.
+      if (!flyoutRef.current?.contains(t) && !t.closest('[data-flyout-toggle]')) setFlyout(null);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onDown);
@@ -162,6 +150,7 @@ export function DesktopSidebar({
   // Navegar y colapsar automáticamente el menú
   const handleNav = (path: string) => {
     navigate(path);
+    setFlyout(null);
     if (!isPinned) {
       setIsHovered(false);
     }
@@ -517,13 +506,11 @@ export function DesktopSidebar({
         key={ws.id}
         data-ws-row={ws.id}
         className="space-y-0.5"
-        onMouseEnter={abrirFlyout(ws)}
-        onMouseLeave={programarCierreFlyout}
       >
         {separadorAntes && <div className="h-px bg-neutral-100 dark:bg-white/5 my-1.5 mx-2" />}
 
         {/* Encabezado Acordeón: Clic navega a la página de sección (Hub).
-            El contenido también se abre solo mientras el cursor está encima. */}
+            La flecha abre los módulos en el panel flotante. */}
         <div
           onClick={() => handleNav(hubRoute)}
           aria-expanded={flyout?.ws.id === ws.id}
@@ -542,14 +529,15 @@ export function DesktopSidebar({
 
           {allWsItems.length > 0 && (
             <button
+              data-flyout-toggle
               onClick={(e) => {
                 e.stopPropagation();
-                if (flyout?.ws.id === ws.id && flyoutFijo) cerrarFlyoutAhora();
-                else { setFlyoutFijo(true); abrirFlyout(ws)(e); }
+                if (flyout?.ws.id === ws.id) cerrarFlyoutAhora();
+                else abrirFlyout(ws)(e);
               }}
               className="p-1 rounded-none text-neutral-400 hover:text-neutral-700 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors ml-1"
               aria-label={`Abrir el panel flotante de ${ws.label}`}
-              aria-expanded={flyout?.ws.id === ws.id && flyoutFijo}
+              aria-expanded={flyout?.ws.id === ws.id}
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -753,14 +741,13 @@ export function DesktopSidebar({
         </aside>
 
         {/* ── PANEL FLOTANTE A LA DERECHA (prueba) ──
-            Muestra los módulos de la sección mientras el cursor está sobre ella,
+            Muestra los módulos de la sección al hacer clic en su flecha,
             sin abrir el acordeón hacia abajo ni recorrer los renglones de abajo. */}
         {flyout && (
           <div
             role="menu"
             aria-label={`Módulos de ${flyout.ws.label}`}
-            onMouseEnter={cancelarCierreFlyout}
-            onMouseLeave={programarCierreFlyout}
+            ref={flyoutRef}
             style={{ top: flyout.top, left: isExpanded ? 272 : 80, maxHeight: flyout.alto }}
             className={cn(
               'absolute z-50 w-[292px] overflow-y-auto',
