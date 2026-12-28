@@ -28,7 +28,7 @@ export default function Asistencia() {
   const [desfase, setDesfase] = useState(0);
   const [ahoraMs, setAhoraMs] = useState<number>(() => Date.now());
 
-  const [vista, setVista] = useState<'jornada' | 'vacaciones'>('jornada');
+  const [vistaElegida, setVista] = useState<'jornada' | 'vacaciones' | null>(null);
   const [saldo, setSaldo] = useState(0);
   const [misVac, setMisVac] = useState<AsistVacSolicitud[]>([]);
   const [vacForm, setVacForm] = useState({ fecha_inicio: '', fecha_fin: '', motivo: '' });
@@ -143,22 +143,10 @@ export default function Asistencia() {
     );
   }
 
-  if (!perfil || !perfil.activo) {
-    return (
-      <div className="flex flex-col gap-6 h-full">
-        <PageHeader title="Control de Asistencia" description="Marca tu entrada y salida" icon={Fingerprint} />
-        <div className={`${inputShell} max-w-xl`}>
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-500 mt-0.5" />
-            <div>
-              <p className="font-medium text-neutral-900 dark:text-white">El control de asistencia no está activo para tu cuenta.</p>
-              <p className="text-sm text-neutral-500 dark:text-white/60 mt-1">Contacta a Recursos Humanos para que activen tu perfil de asistencias.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Vacaciones no depende del control de asistencia: quien no marca jornada
+  // igual tiene que poder ver su saldo y pedir días.
+  const activo = !!perfil?.activo;
+  const vista = vistaElegida ?? (activo ? 'jornada' : 'vacaciones');
 
   return (
     <div className="flex flex-col gap-6 h-full">
@@ -189,7 +177,19 @@ export default function Asistencia() {
         ))}
       </div>
 
-      {vista === 'jornada' && (
+      {vista === 'jornada' && !perfil?.activo && (
+        <div className={`${inputShell} max-w-xl`}>
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-500 mt-0.5" />
+            <div>
+              <p className="font-medium text-neutral-900 dark:text-white">El control de asistencia no está activo para tu cuenta.</p>
+              <p className="text-sm text-neutral-500 dark:text-white/60 mt-1">Contacta a Recursos Humanos para que activen tu perfil de asistencias.</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {vista === 'jornada' && perfil?.activo && (
       <>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Estado / marcaje */}
@@ -315,10 +315,10 @@ export default function Asistencia() {
                 <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
                   <Palmtree className="w-5 h-5 text-accent" /> Mis días disponibles
                 </h3>
-                <p className="text-sm text-neutral-500 dark:text-white/60 mt-0.5">Días de vacaciones que puedes solicitar.</p>
+                <p className="text-sm text-neutral-500 dark:text-white/60 mt-0.5">{perfil ? 'Días de vacaciones que puedes solicitar.' : 'Recursos Humanos todavía no ha capturado tu saldo de vacaciones.'}</p>
               </div>
               <div className="bg-accent/10 text-accent-ink px-5 py-3 rounded-xl text-center shrink-0">
-                <div className="text-3xl font-bold">{saldo}</div>
+                <div className="text-3xl font-bold">{perfil ? saldo : '—'}</div>
                 <div className="text-xs font-medium opacity-70">días</div>
               </div>
             </div>
