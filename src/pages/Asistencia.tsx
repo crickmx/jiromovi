@@ -10,6 +10,7 @@ import {
   type AsistPerfil, type AsistJornada, type MarcajeResult, type Coordenada, type AsistVacSolicitud,
 } from '@/lib/asistencia';
 import { esDiaHabil } from '@/lib/diasHabiles';
+import { PreautorizarVacaciones } from '@/components/asistencia/PreautorizarVacaciones';
 
 export default function Asistencia() {
   const { usuario } = useMoviAuth();
@@ -28,7 +29,8 @@ export default function Asistencia() {
   const [desfase, setDesfase] = useState(0);
   const [ahoraMs, setAhoraMs] = useState<number>(() => Date.now());
 
-  const [vistaElegida, setVista] = useState<'jornada' | 'vacaciones' | null>(null);
+  const [vistaElegida, setVista] = useState<'jornada' | 'vacaciones' | null>(
+    () => (new URLSearchParams(window.location.search).get('vista') === 'vacaciones' ? 'vacaciones' : null));
   const [saldo, setSaldo] = useState(0);
   const [misVac, setMisVac] = useState<AsistVacSolicitud[]>([]);
   const [vacForm, setVacForm] = useState({ fecha_inicio: '', fecha_fin: '', motivo: '' });
@@ -353,6 +355,8 @@ export default function Asistencia() {
               </div>
             )}
           </div>
+
+          {usuario?.rol === 'Gerente' && usuarioId && <PreautorizarVacaciones usuarioId={usuarioId} className={inputShell} />}
 
           <div className={inputShell}>
             <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">Mis solicitudes</h3>
