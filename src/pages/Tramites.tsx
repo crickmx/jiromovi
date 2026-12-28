@@ -14,7 +14,7 @@ import { NuevoTramiteModal } from '../components/tramites/NuevoTramiteModal';
 import { GestionCatalogosRegistro } from '../components/tramites/GestionCatalogosRegistro';
 import { GestionGruposVisualizacion } from '../components/tramites/GestionGruposVisualizacion';
 import { PanelLider } from '../components/tramites/PanelLider';
-import { ConfirmarMovimientoKanbanModal } from '../components/tramites/ConfirmarMovimientoKanbanModal';
+import { ConfirmarMovimientoKanbanModal, type EstatusElegido } from '../components/tramites/ConfirmarMovimientoKanbanModal';
 import TerminarTramiteModal from '../components/tramites/TerminarTramiteModal';
 import { MultiSelectDropdown } from '@/components/ui/multi-select-dropdown';
 import { PageHeader } from '@/components/ui/page-header';
@@ -130,7 +130,7 @@ export function Tramites() {
   const [activeTab, setActiveTab] = useState<'activos' | 'cerrados' | 'papelera'>('activos');
   const [tramites, setTramites] = useState<TramiteItem[]>([]);
   const [tramitesPapelera, setTramitesPapelera] = useState<TramiteItem[]>([]);
-  const [pendingMove, setPendingMove] = useState<{ tramiteId: string; folio: string; destino: 'atencion' | 'proceso' } | null>(null);
+  const [pendingMove, setPendingMove] = useState<{ tramiteId: string; folio: string; tipoTramite: string; destino: 'atencion' | 'proceso' } | null>(null);
   const [pendingTerminar, setPendingTerminar] = useState<{ tramiteId: string; folio: string; tipoTramite: string } | null>(null);
   const [ultimosComentarios, setUltimosComentarios] = useState<Map<string, { mensaje: string; autor: string }>>(new Map());
   const dragTramiteId = useRef<string | null>(null);
@@ -880,7 +880,7 @@ export function Tramites() {
     if (!tramite) return false;
     const yaEstaAhi = destino === 'atencion' ? needsAttentionFn(tramite) : !needsAttentionFn(tramite);
     if (yaEstaAhi || !puedeMoverAtencion(tramite)) return false;
-    setPendingMove({ tramiteId: id, folio: tramite.folio, destino });
+    setPendingMove({ tramiteId: id, folio: tramite.folio, tipoTramite: tramite.tipo_tramite, destino });
     return true;
   };
 
@@ -1029,17 +1029,31 @@ export function Tramites() {
 
   useEffect(() => stopDragLoop, []);
 
-  const confirmarMovimientoManual = async (comentario: string) => {
+  const confirmarMovimientoManual = async (comentario: string, estatus: EstatusElegido | null) => {
     if (!pendingMove || !usuario) return;
     const { tramiteId, destino } = pendingMove;
-    await supabase.from('ticket_comentarios').insert({
+    const cambios = {
+      requiere_atencion_manual: destino === 'atencion',
+      ...(estatus ? { custom_estatus_label: estatus.label, custom_estatus_color: estatus.color } : {}),
+    };
+    if (estatus) {
+      const { error } = await supabase.from('tramite_respuestas').upsert(
+        { tramite_id: tramiteId, campo_id: estatus.campoId, valor_json: estatus.slug },
+        { onConflict: 'tramite_id,campo_id' }
+      );
+      if (error) throw new Error(error.message);
+    }
+    const { error: errTicket } = await supabase.from('tickets').update(cambios).eq('id', tramiteId);
+    if (errTicket) throw new Error(errTicket.message);
+    // El comentario va al final: si el cambio falla, no queda un aviso de algo que no pasó.
+    const { error: errComentario } = await supabase.from('ticket_comentarios').insert({
       ticket_id: tramiteId,
       usuario_id: usuario.id,
       mensaje: comentario,
     });
-    await supabase.from('tickets').update({ requiere_atencion_manual: destino === 'atencion' }).eq('id', tramiteId);
+    if (errComentario) throw new Error(errComentario.message);
     setTramites(prev => prev.map(t => t.id === tramiteId
-      ? { ...t, requiere_atencion_manual: destino === 'atencion', ultima_accion_por: usuario.id }
+      ? { ...t, ...cambios, ultima_accion_por: usuario.id }
       : t));
     setPendingMove(null);
   };
@@ -2347,7 +2361,8 @@ export function Tramites() {
         <ConfirmarMovimientoKanbanModal
           destino={pendingMove.destino}
           folio={pendingMove.folio}
-          onConfirm={async (comentario) => { await confirmarMovimientoManual(comentario); finishGhostSuccess(); }}
+          tipoTramite={pendingMove.tipoTramite}
+          onConfirm={async (comentario, estatus) => { await confirmarMovimientoManual(comentario, estatus); finishGhostSuccess(); }}
           onClose={() => { setPendingMove(null); cancelKanbanGhost(); }}
         />
       )}
