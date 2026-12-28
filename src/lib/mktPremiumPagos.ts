@@ -46,15 +46,16 @@ export function montoDelPlan(plan: PlanPremium | null | undefined): number {
 }
 
 /**
- * En cuántos cargos se reparte el periodo. No se configura: lo decide el plan.
+ * En cuántos cargos se reparte el periodo.
  *
- * El mensual son 12 mensualidades y el anual un solo pago, sin plazos. Antes
- * esto salía de un campo que alguien llenaba a mano, y cualquier número que no
- * fuera 12 o 1 producía una Orden de Compra que no correspondía al plan.
+ * El mensual son 12 mensualidades y punto. El anual es un pago de $2,000 que se
+ * puede diferir de 1 a 12 parcialidades (TKA5CD3, pedido por Mercadotecnia);
+ * sin dato válido, es un solo cobro.
  */
-export function cobrosDelPlan(plan: PlanPremium | null | undefined): number {
+export function cobrosDelPlan(plan: PlanPremium | null | undefined, parcialidades?: number | null): number {
   if (!plan) return 1;
-  return COBROS_DEL_PERIODO[plan] ?? 1;
+  if (plan === 'mensual') return COBROS_DEL_PERIODO.mensual;
+  return Math.min(12, Math.max(1, Math.floor(parcialidades ?? 1) || 1));
 }
 
 export interface SaldoPremium {

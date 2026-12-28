@@ -56,6 +56,7 @@ interface FormData {
   mkt_premium_metodo_pago: MetodoPago | '';
   mkt_premium_fecha_inicio: string;
   mkt_premium_fecha_pago: string;
+  mkt_premium_parcialidades: string;
   mkt_premium_frecuencia_pago: string;
 }
 
@@ -110,6 +111,7 @@ function emptyForm(a?: Agente | null): FormData {
     mkt_premium_metodo_pago: a?.mkt_premium_metodo_pago ?? '',
     mkt_premium_fecha_inicio: a?.mkt_premium_fecha_inicio ?? '',
     mkt_premium_fecha_pago: a?.mkt_premium_fecha_pago ?? '',
+    mkt_premium_parcialidades: a?.mkt_premium_parcialidades ? String(a.mkt_premium_parcialidades) : '',
     mkt_premium_frecuencia_pago: a?.mkt_premium_frecuencia_pago ?? '',
   };
 }
@@ -696,9 +698,9 @@ export default function MarketingPremiumAdmin({ embedded }: { embedded?: boolean
       payload.mkt_premium_metodo_pago = form.mkt_premium_metodo_pago || null;
       payload.mkt_premium_fecha_inicio = form.mkt_premium_fecha_inicio || null;
       payload.mkt_premium_fecha_pago = form.mkt_premium_fecha_pago || null;
-      // No se captura: el plan lo decide (12 mensualidades o un solo pago anual).
+      // El mensual son 12; el anual solo se difiere si se descuenta a comisiones.
       payload.mkt_premium_parcialidades = form.plan_mkt_premium && form.mkt_premium_plan
-        ? cobrosDelPlan(form.mkt_premium_plan)
+        ? cobrosDelPlan(form.mkt_premium_plan, form.mkt_premium_metodo_pago === 'comisiones' ? Number(form.mkt_premium_parcialidades) : null)
         : null;
       payload.mkt_premium_frecuencia_pago = form.mkt_premium_frecuencia_pago || null;
 
@@ -1152,9 +1154,28 @@ ALTER TABLE usuarios
                       </div>
                     </div>
 
-                    {/* Cómo se cobra: lo decide el plan, no se captura. El mensual son
-                        12 mensualidades y el anual un solo pago, sin plazos. */}
-                    {form.plan_mkt_premium && form.mkt_premium_plan && (
+                    {/* Parcialidades — solo el plan ANUAL descontado a comisiones se difiere. */}
+                    {form.plan_mkt_premium && form.mkt_premium_plan === 'anual' && form.mkt_premium_metodo_pago === 'comisiones' && (
+                      <div className="space-y-2 sm:col-span-2">
+                        <label htmlFor="mkt-parcialidades" className="text-xs font-medium text-neutral-500 dark:text-white/50 uppercase tracking-wide">
+                          Número de parcialidades
+                        </label>
+                        <select
+                          id="mkt-parcialidades"
+                          value={form.mkt_premium_parcialidades || '1'}
+                          onChange={e => setForm(f => ({ ...f, mkt_premium_parcialidades: e.target.value }))}
+                          className="w-full px-3 py-2.5 text-sm rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-900 text-neutral-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
+                        >
+                          {Array.from({ length: 12 }, (_, i) => i + 1).map(n => (
+                            <option key={n} value={n}>{n === 1 ? '1 (un solo pago)' : n}</option>
+                          ))}
+                        </select>
+                        <p className="text-xs text-neutral-400">En cuántas comisiones se difieren los $2,000 del plan anual.</p>
+                      </div>
+                    )}
+
+                    {/* En los demás casos lo decide el plan, no se captura. */}
+                    {form.plan_mkt_premium && form.mkt_premium_plan && !(form.mkt_premium_plan === 'anual' && form.mkt_premium_metodo_pago === 'comisiones') && (
                       <div className="space-y-2 sm:col-span-2">
                         <label className="text-xs font-medium text-neutral-500 dark:text-white/50 uppercase tracking-wide">
                           Número de cobros
@@ -1163,7 +1184,7 @@ ALTER TABLE usuarios
                           <Lock className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
                           <span className="text-sm text-neutral-700 dark:text-white/80">
                             {form.mkt_premium_plan === 'anual'
-                              ? 'Un solo pago de $2,000 — el plan anual no se difiere'
+                              ? 'Un solo pago de $2,000'
                               : '12 mensualidades de $200 — total $2,400'}
                           </span>
                         </div>
