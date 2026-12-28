@@ -7,6 +7,7 @@ import { FilePreviewModal } from './FilePreviewModal';
 import { ConfirmarEnvioAdjuntosModal, type ArchivoParaEnviar } from './ConfirmarEnvioAdjuntosModal';
 import { getPdfThumbnail } from '../../lib/pdfThumbnail';
 import JSZip from 'jszip';
+import { AVISO_SIN_LECTURA, sinLecturaAutomatica } from '../../lib/extraccionPoliza';
 
 interface Categoria {
   id: string;
@@ -419,6 +420,9 @@ export function TramiteArchivos({ tramiteId, puedeEditarCategoria }: TramiteArch
       const result = await resp.json();
       if (result.estado === 'no_configurado') {
         setExtractionStatus(prev => { const s = { ...prev }; delete s[archivoId]; return s; });
+      } else if (sinLecturaAutomatica(result)) {
+        setExtractionStatus(prev => ({ ...prev, [archivoId]: { estado: 'error' } }));
+        showToast(AVISO_SIN_LECTURA, 'error');
       } else if (result.ok) {
         setExtractionStatus(prev => ({ ...prev, [archivoId]: { estado: 'ok' } }));
         if (result.xlsx_error) {
@@ -880,7 +884,7 @@ export function TramiteArchivos({ tramiteId, puedeEditarCategoria }: TramiteArch
                     {extractionStatus[archivo.id].estado === 'error' && (
                       <div
                         className="bg-red-500 text-white rounded-full p-1 shadow cursor-help"
-                        title={extractionStatus[archivo.id].mensaje || 'Error al extraer datos del PDF'}
+                        title={extractionStatus[archivo.id].mensaje || AVISO_SIN_LECTURA}
                       >
                         <X className="w-3.5 h-3.5" />
                       </div>
@@ -923,7 +927,9 @@ export function TramiteArchivos({ tramiteId, puedeEditarCategoria }: TramiteArch
                 {extractionStatus[archivo.id]?.estado === 'error' && (
                   <p className="text-[11px] text-red-500 mt-1 leading-tight" title={extractionStatus[archivo.id].mensaje}>
                     <AlertCircle className="w-3 h-3 inline mr-0.5 shrink-0" />
-                    Error: {extractionStatus[archivo.id].mensaje?.slice(0, 60) ?? 'Error al extraer datos'}
+                    {extractionStatus[archivo.id].mensaje
+                      ? `Error: ${extractionStatus[archivo.id].mensaje?.slice(0, 60)}`
+                      : AVISO_SIN_LECTURA}
                   </p>
                 )}
                 {puedeEditarCategoria ? (
