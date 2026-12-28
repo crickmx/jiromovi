@@ -183,3 +183,11 @@ WHERE i.user_id = u.id
   AND u.is_deleted
   AND a.email LIKE 'deleted-%@deleted.local'
   AND i.identity_data->>'email' IS DISTINCT FROM a.email::text;
+
+-- Estas funciones no comprueban quién llama: cualquier sesión podía eliminar
+-- usuarios pasando el id de un administrador. Solo las usa la edge function
+-- delete-user (service_role), que sí valida al administrador.
+REVOKE EXECUTE ON FUNCTION public.safe_delete_user(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.repair_deleted_users_emails() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.safe_delete_user(uuid, uuid, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.repair_deleted_users_emails() TO service_role;
