@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, TriangleAlert, Lightbulb, CircleCheck as CheckCircle2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { motivoFalloDiagnostico } from '../lib/diagnosticoBug';
 import { useMoviAuth } from '../contexts/MoviAuthContext';
 import { getBugReportSnapshot } from '../lib/bugReportCapture';
 import { resolverTemplateBugReport, construirRespuestaBugReport } from '../lib/bugReportTemplate';
@@ -23,6 +24,12 @@ export function ReportarBugModal({ screenshot, onClose }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [enviado, setEnviado] = useState(false);
+
+  const anotarFallo = async (ticketId: string, mensaje: string) => {
+    const { error: notaError } = await supabase.from('ticket_comentarios')
+      .insert({ ticket_id: ticketId, usuario_id: usuario!.id, mensaje: `⚠️ ${mensaje}` });
+    if (notaError) console.error(mensaje, notaError);
+  };
 
   const handleEnviar = async () => {
     if (!usuario) return;
@@ -218,7 +225,7 @@ export function ReportarBugModal({ screenshot, onClose }: Props) {
         }
       }
 
-      await supabase.from('bug_reportes').insert({
+      const { error: registroError } = await supabase.from('bug_reportes').insert({
         ticket_id: ticket.id,
         errores_consola: snapshot.errores_consola,
         peticiones_fallidas: snapshot.peticiones_fallidas,
@@ -227,8 +234,12 @@ export function ReportarBugModal({ screenshot, onClose }: Props) {
         viewport: snapshot.viewport,
       });
 
+      if (registroError) await anotarFallo(ticket.id, `No se guardó el registro técnico del reporte: ${registroError.message}`);
+
       if (bugConfig.ia_automatica_activo) {
-        supabase.functions.invoke('diagnosticar-bug-report', { body: { ticket_id: ticket.id } }).catch(() => {});
+        // Sin esperar, para no frenar el envío; si falla, queda anotado en el trámite.
+        motivoFalloDiagnostico(() => supabase.functions.invoke('diagnosticar-bug-report', { body: { ticket_id: ticket.id } }))
+          .then((motivo) => { if (motivo) return anotarFallo(ticket.id, `La revisión con IA no se ejecutó: ${motivo}`); });
       }
 
       setEnviado(true);
