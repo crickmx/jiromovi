@@ -88,6 +88,11 @@ async function cargarEvento(eventoId: string): Promise<Evento | null> {
   return (data as Evento) ?? null;
 }
 
+async function esAbierta(eventoId: string) {
+  const { data } = await admin.from('aula_eventos').select('visible_para_todos').eq('id', eventoId).maybeSingle();
+  return data?.visible_para_todos !== false;
+}
+
 async function rolDe(eventoId: string, usuarioId: string) {
   const { data: usuario } = await admin
     .from('usuarios')
@@ -361,6 +366,13 @@ Deno.serve(async (req) => {
       if (evento.estado === 'finalizado' || evento.estado === 'cancelado') {
         return json({ error: 'Esta clase ya terminó' }, 410);
       }
+      if (!puedeAdministrar) {
+        const { data: incluido, error: errAudiencia } = await admin
+          .rpc('aula_audiencia', { p_evento: eventoId })
+          .eq('usuario_id', user.id);
+        if (errAudiencia) throw errAudiencia;
+        if (!incluido?.length) return json({ error: 'Esta capacitación no está dirigida a tu perfil' }, 403);
+      }
       if (!evento.daily_room_name) {
         if (!puedeAdministrar) return json({ error: 'La sala todavía no está lista' }, 409);
         await asegurarSala(evento, user.id);
@@ -408,7 +420,8 @@ Deno.serve(async (req) => {
         // Solo quien conduce recibe los tokens de los links de invitación.
         // El origen lo pone el navegador, así beta y producción no se mezclan.
         link_token: rolFinal !== 'oyente' ? sala.link_token : null,
-        link_token_asistente: rolFinal !== 'oyente' ? sala.link_token_asistente : null,
+        // Una clase segmentada no tiene link público de oyentes.
+        link_token_asistente: rolFinal !== 'oyente' && (await esAbierta(eventoId)) ? sala.link_token_asistente : null,
       });
     }
 
@@ -418,14 +431,11 @@ Deno.serve(async (req) => {
       if (!puedeAdministrar) return json({ error: 'No tienes permiso para esta clase' }, 403);
       if (!evento.fecha_inicio) return json({ error: 'La clase necesita fecha y hora' }, 400);
 
-      const { data: usuarios } = await admin
-        .from('usuarios')
-        .select('id')
-        .in('rol', ['Agente', 'Empleado', 'Gerente', 'Administrador'])
-        .eq('activo', true)
-        .is('deleted_at', null);
+      // Solo al público de la clase (todos, o el segmento elegido).
+      const { data: audiencia, error: errAudiencia } = await admin.rpc('aula_audiencia', { p_evento: eventoId });
+      if (errAudiencia) throw errAudiencia;
 
-      const lista = (usuarios ?? []) as Array<{ id: string }>;
+      const lista = ((audiencia ?? []) as Array<{ usuario_id: string }>).map((a) => ({ id: a.usuario_id }));
       if (lista.length === 0) return json({ ok: true, encolados: 0 });
 
       const filas = lista.map((u) => ({
