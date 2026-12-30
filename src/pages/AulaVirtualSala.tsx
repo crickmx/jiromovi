@@ -39,7 +39,9 @@ export function AulaVirtualSala() {
     return () => {
       vivo = false;
     };
-  }, [id, usuario, cargandoSesion]);
+  // Por id: un refresco de sesión no debe pedir otro token ni reconectar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, usuario?.id, cargandoSesion]);
 
   useEffect(() => {
     if (!id) return;
