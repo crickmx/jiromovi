@@ -252,15 +252,16 @@ async function publicarPortada(svg: string): Promise<{ url: string | null; error
   return { url: admin.storage.from('aula-portadas').getPublicUrl(path).data.publicUrl, error: null };
 }
 
-// On Demand solo segmenta por oficina: si la clase se limitó únicamente por
-// oficinas, la grabación hereda ese límite.
-async function oficinasDelPublico(eventoId: string): Promise<string[] | null> {
+// La grabación hereda el público de la clase (roles y oficinas).
+async function publicoDe(eventoId: string) {
   const { data: evento } = await admin.from('aula_eventos').select('visible_para_todos').eq('id', eventoId).maybeSingle();
-  if (evento?.visible_para_todos !== false) return null;
-  const { data } = await admin.from('aula_eventos_permisos').select('oficina_id, rol, usuario_id').eq('evento_id', eventoId);
-  const filas = data ?? [];
-  if (!filas.length || filas.some((f) => !f.oficina_id || f.rol || f.usuario_id)) return null;
-  return filas.map((f) => f.oficina_id as string);
+  if (evento?.visible_para_todos !== false) return { roles_asignados: [], oficinas_asignadas: [] };
+  const { data, error } = await admin.from('aula_eventos_permisos').select('rol, oficina_id').eq('evento_id', eventoId);
+  if (error) throw error;
+  return {
+    roles_asignados: (data ?? []).map((f) => f.rol).filter(Boolean) as string[],
+    oficinas_asignadas: (data ?? []).map((f) => f.oficina_id).filter(Boolean) as string[],
+  };
 }
 
 Deno.serve(async (req) => {
@@ -414,7 +415,7 @@ Deno.serve(async (req) => {
       // Demand), no al evento. El vínculo clase→lección vive en
       // aula_eventos.leccion_id y aquí no se toca.
       fecha_creacion: evento.fecha_inicio ?? new Date().toISOString(),
-      oficinas_asignadas: await oficinasDelPublico(evento.id as string),
+      ...(await publicoDe(evento.id as string)),
     };
 
     if (leccionId) {
