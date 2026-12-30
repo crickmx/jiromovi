@@ -58,14 +58,29 @@ function iniciales(texto: string) {
   return texto.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('');
 }
 
-function VideoTile({ participante, grande }: { participante: DailyParticipant; grande?: boolean }) {
+// Daily en modo call object no reproduce nada por sí solo: sin este <audio>
+// la sala queda muda.
+function PistaAudio({ pista, onBloqueado }: { pista: MediaStreamTrack; onBloqueado: () => void }) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.srcObject = new MediaStream([pista]);
+    el.play().catch((e: Error) => {
+      if (e.name === 'NotAllowedError') onBloqueado();
+    });
+  }, [pista, onBloqueado]);
+  return <audio ref={ref} autoPlay data-aula-audio />;
+}
+
+function VideoTile({ participante, grande, soloCamara }: { participante: DailyParticipant; grande?: boolean; soloCamara?: boolean }) {
   const ref = useRef<HTMLVideoElement | null>(null);
-  const track = participante.tracks?.screenVideo?.state === 'playable'
+  const esPantalla = !soloCamara && participante.tracks?.screenVideo?.state === 'playable';
+  const track = esPantalla
     ? participante.tracks.screenVideo.persistentTrack
     : participante.tracks?.video?.state === 'playable'
     ? participante.tracks.video.persistentTrack
     : null;
-  const esPantalla = participante.tracks?.screenVideo?.state === 'playable';
 
   useEffect(() => {
     const el = ref.current;
@@ -83,14 +98,14 @@ function VideoTile({ participante, grande }: { participante: DailyParticipant; g
   return (
     <div
       className={`relative overflow-hidden rounded-2xl bg-surface-900 ${
-        grande ? 'col-span-full' : ''
+        grande ? 'min-h-0 flex-1' : 'aspect-video h-full shrink-0'
       } ${hablando ? 'ring-2 ring-accent/70' : 'ring-1 ring-white/10'}`}
     >
       <video
         ref={ref}
         autoPlay
         playsInline
-        muted={participante.local}
+        muted
         className={`h-full w-full bg-surface-900 ${esPantalla ? 'object-contain' : 'object-cover'}`}
       />
       {!track && (
@@ -132,6 +147,11 @@ export function SalaAula({
   const [participantes, setParticipantes] = useState<DailyParticipant[]>([]);
   const [estado, setEstado] = useState<'conectando' | 'dentro' | 'error'>('conectando');
   const [error, setError] = useState<string | null>(null);
+  const [fuera, setFuera] = useState(false);
+  const [sonidoBloqueado, setSonidoBloqueado] = useState(false);
+  const [invitacionAV, setInvitacionAV] = useState(false);
+  const [hostId, setHostId] = useState<string | null>(null);
+  const bloquearSonido = useCallback(() => setSonidoBloqueado(true), []);
 
   const [mic, setMic] = useState(!esInvitado ? false : true);
   const [cam, setCam] = useState(false);
@@ -201,7 +221,10 @@ export function SalaAula({
           setMic(true);
           avisar('El instructor te dio la palabra: tu micrófono está abierto.');
         }
-        if (datos.tipo === 'mano') {
+        if (datos.tipo === 'activar-av' && !anfitrion) {
+        setInvitacionAV(true);
+      }
+      if (datos.tipo === 'mano') {
           const desde = String(e.fromId ?? '');
           setManos((prev) => {
             const copia = { ...prev };
@@ -225,7 +248,8 @@ export function SalaAula({
           setEstado('error');
         })
         .on('left-meeting', () => {
-          if (vivo) onSalir();
+          // Sin sacar a la persona de la pantalla: se le ofrece volver a entrar.
+          if (vivo) setFuera(true);
         });
 
       objeto
@@ -264,6 +288,17 @@ export function SalaAula({
     const id = window.setInterval(() => setSegundosGrabacion((s) => s + 1), 1000);
     return () => window.clearInterval(id);
   }, [grabando]);
+
+  useEffect(() => {
+    if (esInvitado) return;
+    void supabase
+      .from('aula_evento_hosts')
+      .select('usuario_id')
+      .eq('evento_id', eventoId)
+      .eq('rol', 'host')
+      .limit(1)
+      .then(({ data }) => setHostId(data?.[0]?.usuario_id ?? null));
+  }, [eventoId, esInvitado]);
 
   // ── Chat ─────────────────────────────────────────────────────────────────
   const cargarMensajes = useCallback(async () => {
@@ -390,6 +425,38 @@ export function SalaAula({
     if (!call) return;
     call.sendAppMessage({ tipo: 'palabra', nombre: entrada.nombre }, p.session_id);
     avisar(`Le diste la palabra a ${nombreDe(p)}. Su micrófono se abre en su equipo.`);
+  };
+
+  const pedirActivarATodos = () => {
+    if (!call) return;
+    call.sendAppMessage({ tipo: 'activar-av' }, '*');
+    avisar('Se pidió a todos encender micrófono y cámara.');
+  };
+
+  const apagarATodos = async () => {
+    if (!call) return;
+    const cambios: Record<string, { setAudio: boolean; setVideo: boolean }> = {};
+    for (const p of participantes) {
+      if (!p.local && !(p as unknown as { owner?: boolean }).owner) {
+        cambios[p.session_id] = { setAudio: false, setVideo: false };
+      }
+    }
+    await call.updateParticipants(cambios);
+    avisar('Micrófonos y cámaras de los participantes apagados.');
+  };
+
+  const activarMiAV = async () => {
+    if (!call) return;
+    await call.setLocalAudio(true);
+    await call.setLocalVideo(true);
+    setMic(true);
+    setCam(true);
+    setInvitacionAV(false);
+  };
+
+  const activarSonido = () => {
+    document.querySelectorAll<HTMLAudioElement>('audio[data-aula-audio]').forEach((a) => void a.play().catch(() => null));
+    setSonidoBloqueado(false);
   };
 
   const expulsar = async (p: DailyParticipant) => {
@@ -618,6 +685,14 @@ export function SalaAula({
   }, [participantes]);
 
   const hayPantalla = ordenados.some((p) => p.tracks?.screenVideo?.state === 'playable');
+  // Primer plano: la pantalla compartida; si no hay, la cámara del ponente.
+  const esOwner = (p: DailyParticipant) => !!(p as unknown as { owner?: boolean }).owner;
+  const ponente =
+    ordenados.find((p) => hostId && p.user_id === hostId.slice(0, 36)) ??
+    ordenados.find((p) => esOwner(p) && p.tracks?.video?.state === 'playable') ??
+    ordenados.find(esOwner);
+  const principal =
+    ordenados.find((p) => p.tracks?.screenVideo?.state === 'playable') ?? ponente ?? ordenados[0];
   const manosActivas = Object.entries(manos);
   const puedoModerar = anfitrion || entrada.rol === 'cohost';
 
@@ -775,36 +850,70 @@ export function SalaAula({
           </div>
         )}
 
-        <div
-          className={`grid flex-1 auto-rows-fr gap-2 overflow-y-auto rounded-2xl bg-surface-950 p-2 ${
-            hayPantalla ? 'grid-cols-1' : participantes.length <= 1 ? 'grid-cols-1' : participantes.length <= 4 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3'
-          }`}
-        >
-          {ordenados.length === 0 && (
-            <div className="col-span-full flex flex-col items-center justify-center gap-2 text-white/50">
+        {participantes
+          .filter((p) => !p.local)
+          .flatMap((p) =>
+            [p.tracks?.audio, p.tracks?.screenAudio].map((t, i) =>
+              t?.state === 'playable' && t.persistentTrack ? (
+                <PistaAudio key={`${p.session_id}-${i}`} pista={t.persistentTrack} onBloqueado={bloquearSonido} />
+              ) : null,
+            ),
+          )}
+
+        {sonidoBloqueado && (
+          <button onClick={activarSonido} className="rounded-xl bg-amber-500 px-3 py-2 text-body-sm font-bold text-white">
+            <Volume2 className="mr-1.5 inline h-4 w-4" /> Toca aquí para activar el sonido
+          </button>
+        )}
+
+        {invitacionAV && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-accent-soft px-3 py-2 text-body-sm font-semibold text-accent-ink">
+            <span className="flex-1">Ya puedes participar con micrófono y cámara.</span>
+            <button onClick={() => void activarMiAV()} className="rounded-lg bg-accent px-3 py-1.5 text-white">Activar</button>
+            <button onClick={() => setInvitacionAV(false)} className="rounded-lg px-2 py-1.5">Ahora no</button>
+          </div>
+        )}
+
+        {fuera && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-body-sm font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">
+            <span className="flex-1">Saliste de la llamada (conexión perdida o sesión terminada).</span>
+            <button onClick={() => window.location.reload()} className="rounded-lg bg-accent px-3 py-1.5 text-white">Volver a entrar</button>
+            <button onClick={onSalir} className="rounded-lg px-2 py-1.5">Salir</button>
+          </div>
+        )}
+
+        <div className="flex min-h-[18rem] flex-1 flex-col gap-2 rounded-2xl bg-surface-950 p-2">
+          {!principal ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 text-white/50">
               <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white/70" />
               <span className="text-caption">Conectando a la sala…</span>
             </div>
+          ) : (
+            <VideoTile key={principal.session_id} participante={principal} grande />
           )}
 
-          {ordenados.map((p) => (
-            <VideoTile
-              key={p.session_id}
-              participante={p}
-              grande={!!hayPantalla && p.tracks?.screenVideo?.state === 'playable'}
-            />
-          ))}
-
-          {hayPantalla && (
-            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {(ordenados.length > 1 || hayPantalla) && (
+            <div className="flex h-24 shrink-0 gap-2 overflow-x-auto lg:h-32">
+              {hayPantalla && ponente && <VideoTile key={`cam-${ponente.session_id}`} participante={ponente} soloCamara />}
               {ordenados
-                .filter((p) => p.tracks?.screenVideo?.state !== 'playable')
+                .filter((p) => p !== principal && !(hayPantalla && p === ponente))
                 .map((p) => (
-                  <VideoTile key={`mini-${p.session_id}`} participante={p} />
+                  <VideoTile key={p.session_id} participante={p} />
                 ))}
             </div>
           )}
         </div>
+
+        {puedoModerar && (
+          <div className="flex shrink-0 flex-wrap justify-center gap-2">
+            <button onClick={pedirActivarATodos} className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-caption font-semibold text-white">
+              <Mic className="h-4 w-4" /> Permitir audio y cámara a todos
+            </button>
+            <button onClick={() => void apagarATodos()} className="flex items-center gap-1.5 rounded-xl bg-surface-100 px-3 py-2 text-caption font-semibold text-neutral-700 dark:bg-white/10 dark:text-white/80">
+              <MicOff className="h-4 w-4" /> Apagar a todos
+            </button>
+          </div>
+        )}
 
         {/* Barra de controles */}
         <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto rounded-2xl border border-soft bg-surface-card px-2 py-2 [scrollbar-width:none] lg:flex-wrap lg:justify-center lg:overflow-visible lg:px-3 dark:border-white/10">
