@@ -39,6 +39,14 @@ interface Props {
   onSalir: () => void;
 }
 
+// destroy() de Daily es asíncrono: hasta que termina no se puede crear otra
+// instancia ("Duplicate DailyIframe instances are not allowed").
+let liberando: Promise<unknown> = Promise.resolve();
+
+function liberar(instancia: DailyCall) {
+  liberando = Promise.all([liberando, instancia.destroy().catch(() => null)]);
+}
+
 const MAX_ARCHIVO_MOVI = 25 * 1024 * 1024;
 const MAX_ARCHIVO_INVITADO = 3.5 * 1024 * 1024;
 
@@ -163,88 +171,88 @@ export function SalaAula({
   useEffect(() => {
     let vivo = true;
 
-    // Daily solo permite UNA instancia por pestaña. Si la anterior no se
-    // destruyó (navegar de una clase a otra muy rápido), se limpia antes de
-    // crear la nueva; si no, revienta con "Duplicate DailyIframe instances".
-    try {
-      const previa = DailyIframe.getCallInstance();
-      if (previa) previa.destroy();
-    } catch {
-      /* no había instancia previa */
-    }
+    let objeto: DailyCall | null = null;
 
-    const objeto = DailyIframe.createCallObject();
+    const conectar = (objeto: DailyCall) => {
+      const refrescar = () => {
+        if (!vivo) return;
+        setParticipantes(Object.values(objeto.participants() ?? {}));
+      };
 
-    const refrescar = () => {
-      if (!vivo) return;
-      setParticipantes(Object.values(objeto.participants() ?? {}));
-    };
+      const alEntrar = () => {
+        refrescar();
+        setEstado('dentro');
+        setCall(objeto);
+        const local = objeto.participants()?.local;
+        setMic(!!local?.audio);
+        setCam(!!local?.video);
 
-    const alEntrar = () => {
-      refrescar();
-      setEstado('dentro');
-      setCall(objeto);
-      const local = objeto.participants()?.local;
-      setMic(!!local?.audio);
-      setCam(!!local?.video);
+        // La grabación en nube la arranca el servidor, pero solo cuando ya hay
+        // alguien dentro: Daily no graba salas vacías.
+        if (anfitrion && conGrabacion) {
+          void aulaDaily.iniciarGrabacionNube(eventoId).catch(() => null);
+        }
+      };
 
-      // La grabación en nube la arranca el servidor, pero solo cuando ya hay
-      // alguien dentro: Daily no graba salas vacías.
-      if (anfitrion && conGrabacion) {
-        void aulaDaily.iniciarGrabacionNube(eventoId).catch(() => null);
-      }
-    };
+      const alMensaje = (e: { data?: Record<string, unknown>; fromId?: string }) => {
+        const datos = e.data ?? {};
+        if (datos.tipo === 'palabra' && !anfitrion) {
+          objeto.setLocalAudio(true);
+          setMic(true);
+          avisar('El instructor te dio la palabra: tu micrófono está abierto.');
+        }
+        if (datos.tipo === 'mano') {
+          const desde = String(e.fromId ?? '');
+          setManos((prev) => {
+            const copia = { ...prev };
+            if (datos.arriba && desde) copia[desde] = String(datos.nombre ?? 'Participante');
+            else delete copia[desde];
+            return copia;
+          });
+        }
+      };
 
-    const alMensaje = (e: { data?: Record<string, unknown>; fromId?: string }) => {
-      const datos = e.data ?? {};
-      if (datos.tipo === 'palabra' && !anfitrion) {
-        objeto.setLocalAudio(true);
-        setMic(true);
-        avisar('El instructor te dio la palabra: tu micrófono está abierto.');
-      }
-      if (datos.tipo === 'mano') {
-        const desde = String(e.fromId ?? '');
-        setManos((prev) => {
-          const copia = { ...prev };
-          if (datos.arriba && desde) copia[desde] = String(datos.nombre ?? 'Participante');
-          else delete copia[desde];
-          return copia;
+      objeto
+        .on('joined-meeting', alEntrar)
+        .on('participant-joined', refrescar)
+        .on('participant-updated', refrescar)
+        .on('participant-left', refrescar)
+        .on('track-started', refrescar)
+        .on('track-stopped', refrescar)
+        .on('app-message', alMensaje)
+        .on('error', (e) => {
+          setError(e?.errorMsg || 'No se pudo conectar a la sala');
+          setEstado('error');
+        })
+        .on('left-meeting', () => {
+          if (vivo) onSalir();
         });
-      }
+
+      objeto
+        .join({ url: entrada.room_url, token: entrada.token, startVideoOff: true, startAudioOff: true })
+        .catch((e: Error) => {
+          setError(e?.message || 'No se pudo entrar a la sala');
+          setEstado('error');
+        });
     };
 
-    objeto
-      .on('joined-meeting', alEntrar)
-      .on('participant-joined', refrescar)
-      .on('participant-updated', refrescar)
-      .on('participant-left', refrescar)
-      .on('track-started', refrescar)
-      .on('track-stopped', refrescar)
-      .on('app-message', alMensaje)
-      .on('error', (e) => {
-        setError(e?.errorMsg || 'No se pudo conectar a la sala');
-        setEstado('error');
-      })
-      .on('left-meeting', () => {
-        if (vivo) onSalir();
-      });
-
-    objeto
-      .join({ url: entrada.room_url, token: entrada.token, startVideoOff: true, startAudioOff: true })
-      .catch((e: Error) => {
-        setError(e?.message || 'No se pudo entrar a la sala');
-        setEstado('error');
-      });
+    void (async () => {
+      const previa = DailyIframe.getCallInstance();
+      if (previa) liberar(previa);
+      await liberando;
+      if (!vivo) return;
+      objeto = DailyIframe.createCallObject();
+      conectar(objeto);
+    })().catch((e: Error) => {
+      if (!vivo) return;
+      setError(e?.message || 'No se pudo entrar a la sala');
+      setEstado('error');
+    });
 
     return () => {
       vivo = false;
-      // destroy() ya saca de la llamada; llamar leave() antes dejaba la
-      // instancia viva unos ms y la siguiente montura chocaba con ella.
-      try {
-        objeto.destroy();
-      } catch {
-        /* ya estaba destruida */
-      }
+      // destroy() ya saca de la llamada.
+      if (objeto) liberar(objeto);
     };
     // La sala se conecta una sola vez por entrada; reconectar al cambiar de
     // evento rompería la grabación en curso.
