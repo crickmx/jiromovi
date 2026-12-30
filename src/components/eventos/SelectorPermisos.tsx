@@ -24,11 +24,14 @@ export interface PermisosSeleccionados {
 interface SelectorPermisosProps {
   permisos: PermisosSeleccionados;
   onChange: (permisos: PermisosSeleccionados) => void;
+  /** Solo roles y oficinas, como en Comunicados. */
+  sinUsuarios?: boolean;
+  titulo?: string;
 }
 
 const ROLES_DISPONIBLES = ['Administrador', 'Gerente', 'Empleado', 'Agente'];
 
-export function SelectorPermisos({ permisos, onChange }: SelectorPermisosProps) {
+export function SelectorPermisos({ permisos, onChange, sinUsuarios = false, titulo = '¿Quiénes pueden ver este evento?' }: SelectorPermisosProps) {
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [oficinas, setOficinas] = useState<Oficina[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,7 +120,7 @@ export function SelectorPermisos({ permisos, onChange }: SelectorPermisosProps) 
       <div>
         <h3 className="text-lg font-semibold text-neutral-800 mb-4 flex items-center gap-2">
           <UserCheck className="w-5 h-5 text-accent-ink" />
-          ¿Quiénes pueden ver este evento?
+          {titulo}
         </h3>
 
         {/* Opción: Visible para todos */}
@@ -132,7 +135,7 @@ export function SelectorPermisos({ permisos, onChange }: SelectorPermisosProps) 
             <Globe className="w-5 h-5 text-accent-ink" />
             <div>
               <p className="font-semibold text-neutral-800">Mostrar a todos los usuarios</p>
-              <p className="text-sm text-neutral-600">Todos podrán ver este evento</p>
+              <p className="text-sm text-neutral-600">Sin restricción por rol u oficina</p>
             </div>
           </label>
         </div>
@@ -189,7 +192,7 @@ export function SelectorPermisos({ permisos, onChange }: SelectorPermisosProps) 
             </div>
 
             {/* Selección individual de usuarios */}
-            <div className="border border-neutral-200 rounded-xl p-4">
+            {!sinUsuarios && <div className="border border-neutral-200 rounded-xl p-4">
               <div className="flex items-center justify-between mb-3">
                 <h4 className="font-medium text-neutral-800 flex items-center gap-2">
                   <UserCheck className="w-4 h-4 text-accent-ink" />
@@ -227,7 +230,7 @@ export function SelectorPermisos({ permisos, onChange }: SelectorPermisosProps) 
                   ))}
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Resumen de selección */}
             <div className="bg-primary-50 border border-primary-200 rounded-xl p-4">

@@ -1338,7 +1338,7 @@ function FormularioClase({
         </div>
 
         <div>
-          <SelectorPermisos permisos={publico} onChange={setPublico} />
+          <SelectorPermisos permisos={publico} onChange={setPublico} sinUsuarios titulo="¿Para quién es la sesión?" />
           {!publico.visible_para_todos && (
             <p className="mt-2 text-[11px] text-neutral-400">Las selecciones se suman: entra quien cumpla cualquiera.</p>
           )}
@@ -1624,7 +1624,7 @@ function FormularioEditarClase({
             />
           </label>
         </div>
-        {publico && <SelectorPermisos permisos={publico} onChange={setPublico} />}
+        {publico && <SelectorPermisos permisos={publico} onChange={setPublico} sinUsuarios titulo="¿Para quién es la sesión?" />}
       </div>
     </BaseModal>
   );

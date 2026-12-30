@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { SelectorPermisos } from '../components/eventos/SelectorPermisos';
+import { PUBLICO_TODOS, publicoVacio } from '../lib/aulaPublico';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -23,10 +25,6 @@ interface Category {
   descripcion?: string;
 }
 
-interface Oficina {
-  id: string;
-  nombre: string;
-}
 
 interface Lesson {
   id: string;
@@ -39,6 +37,7 @@ interface Lesson {
   duracion: number;
   fecha_creacion: string;
   oficinas_asignadas?: string[] | null;
+  roles_asignados?: string[] | null;
   progreso?: number;
   completado?: boolean;
   tiempo_reproduccion?: number;
@@ -65,7 +64,6 @@ export function SegurosEducationOnDemand() {
   const { usuario } = useAuth();
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [oficinas, setOficinas] = useState<Oficina[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [catalogoEtiquetas, setCatalogoEtiquetas] = useState<Etiqueta[]>([]);
@@ -89,7 +87,7 @@ export function SegurosEducationOnDemand() {
     titulo: '',
     descripcion: '',
     categoria_ids: [] as string[],
-    oficinas_asignadas: [] as string[],
+    publico: PUBLICO_TODOS,
   });
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
@@ -143,17 +141,13 @@ export function SegurosEducationOnDemand() {
     try {
       // El spinner de página completa solo en la carga inicial; los refrescos no desmontan el reproductor.
       if (lessons.length === 0) setLoading(true);
-      const puedeAdministrar = usuario.rol === 'Administrador' || usuario.rol === 'Gerente';
 
-      // 4 consultas en paralelo en lugar de 3 en serie + 2 por lección.
-      const [catsRes, ofisRes, lessonsRes, progressRes] = await Promise.all([
+      // Consultas en paralelo en lugar de 3 en serie + 2 por lección.
+      const [catsRes, lessonsRes, progressRes] = await Promise.all([
         supabase.from('seguros_categories').select('id, nombre, descripcion').order('nombre'),
-        puedeAdministrar
-          ? supabase.from('oficinas').select('id, nombre').order('nombre')
-          : Promise.resolve({ data: [] as Oficina[] }),
         supabase
           .from('seguros_lessons')
-          .select('id, titulo, descripcion, miniatura_url, video_url, duracion, fecha_creacion, oficinas_asignadas, seguros_lesson_categories(seguros_categories(id, nombre)), seguros_leccion_etiquetas(etiqueta_id)')
+          .select('id, titulo, descripcion, miniatura_url, video_url, duracion, fecha_creacion, oficinas_asignadas, roles_asignados, seguros_lesson_categories(seguros_categories(id, nombre)), seguros_leccion_etiquetas(etiqueta_id)')
           .order('fecha_creacion', { ascending: false }),
         supabase
           .from('seguros_progress')
@@ -162,7 +156,6 @@ export function SegurosEducationOnDemand() {
       ]);
 
       setCategories(catsRes.data || []);
-      setOficinas(ofisRes.data || []);
 
       const progressByLesson = new Map((progressRes.data || []).map((p) => [p.lesson_id, p]));
       type LessonRow = Omit<Lesson, 'categorias' | 'etiquetas'> & {
@@ -379,6 +372,10 @@ export function SegurosEducationOnDemand() {
   };
 
   const handleUploadLesson = async () => {
+    if (publicoVacio(formData.publico)) {
+      showToast('Elige al menos un rol u oficina', 'error');
+      return;
+    }
     if (editingLesson) {
       await handleUpdateLesson();
       return;
@@ -480,7 +477,8 @@ export function SegurosEducationOnDemand() {
           video_url: videoPublicUrl.publicUrl,
           miniatura_url: thumbnailUrl,
           duracion: Math.floor(videoDuration),
-          oficinas_asignadas: formData.oficinas_asignadas,
+          roles_asignados: formData.publico.visible_para_todos ? [] : formData.publico.roles,
+          oficinas_asignadas: formData.publico.visible_para_todos ? [] : formData.publico.oficinas,
           creado_por: usuario?.id,
         })
         .select()
@@ -569,6 +567,10 @@ export function SegurosEducationOnDemand() {
   };
 
   const handleUpdateLesson = async () => {
+    if (publicoVacio(formData.publico)) {
+      showToast('Elige al menos un rol u oficina', 'error');
+      return;
+    }
     if (!editingLesson || !formData.titulo || formData.categoria_ids.length === 0) {
       showToast('Complete todos los campos requeridos (incluyendo al menos una categoría)', 'error');
       return;
@@ -636,7 +638,8 @@ export function SegurosEducationOnDemand() {
           video_url: videoUrl,
           miniatura_url: thumbnailUrl,
           duracion: duration,
-          oficinas_asignadas: formData.oficinas_asignadas,
+          roles_asignados: formData.publico.visible_para_todos ? [] : formData.publico.roles,
+          oficinas_asignadas: formData.publico.visible_para_todos ? [] : formData.publico.oficinas,
         })
         .eq('id', editingLesson.id);
 
@@ -682,7 +685,12 @@ export function SegurosEducationOnDemand() {
       titulo: lesson.titulo,
       descripcion: lesson.descripcion || '',
       categoria_ids: lesson.categorias?.map(c => c.id) || [],
-      oficinas_asignadas: lesson.oficinas_asignadas ?? [],
+      publico: {
+        visible_para_todos: !lesson.roles_asignados?.length && !lesson.oficinas_asignadas?.length,
+        roles: lesson.roles_asignados ?? [],
+        oficinas: lesson.oficinas_asignadas ?? [],
+        usuarios: [],
+      },
     });
     setEtiquetasSeleccion(lesson.etiquetas.map((e) => e.id));
     setShowUploadModal(true);
@@ -837,7 +845,7 @@ export function SegurosEducationOnDemand() {
       titulo: '',
       descripcion: '',
       categoria_ids: [],
-      oficinas_asignadas: [],
+      publico: PUBLICO_TODOS,
     });
     setVideoFile(null);
     setThumbnailFile(null);
@@ -1460,54 +1468,12 @@ export function SegurosEducationOnDemand() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-neutral-700 mb-2">
-                  Oficinas Asignadas
-                </label>
-                <div className="border border-neutral-300 rounded-lg p-3 max-h-40 overflow-y-auto">
-                  <label className="flex items-center gap-2 mb-2">
-                    <input
-                      type="checkbox"
-                      checked={formData.oficinas_asignadas.length === 0}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setFormData({ ...formData, oficinas_asignadas: [] });
-                        }
-                      }}
-                      className="rounded"
-                    />
-                    <span className="text-sm">Todas las oficinas</span>
-                  </label>
-                  {oficinas.map((ofi) => (
-                    <label key={ofi.id} className="flex items-center gap-2 mb-2">
-                      <input
-                        type="checkbox"
-                        checked={formData.oficinas_asignadas.includes(ofi.id)}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setFormData({
-                              ...formData,
-                              oficinas_asignadas: [...formData.oficinas_asignadas, ofi.id],
-                            });
-                          } else {
-                            setFormData({
-                              ...formData,
-                              oficinas_asignadas: formData.oficinas_asignadas.filter(
-                                (id) => id !== ofi.id
-                              ),
-                            });
-                          }
-                        }}
-                        className="rounded"
-                      />
-                      <span className="text-sm">{ofi.nombre}</span>
-                    </label>
-                  ))}
-                </div>
-                <p className="text-xs text-neutral-500 mt-1">
-                  Si no seleccionas ninguna oficina, la lección estará disponible para todos
-                </p>
-              </div>
+              <SelectorPermisos
+                permisos={formData.publico}
+                onChange={(publico) => setFormData((previo) => ({ ...previo, publico }))}
+                sinUsuarios
+                titulo="¿Para quién es la lección?"
+              />
 
               <div>
                 <label className="block text-sm font-semibold text-neutral-700 mb-2">
