@@ -61,6 +61,8 @@ export default function MoviLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState('');
   const [maskedEmail, setMaskedEmail] = useState('');
+  // Por dónde salió de verdad el código: WhatsApp puede fallar y el correo no.
+  const [canales, setCanales] = useState({ correo: true, whatsapp: true });
   const [error, setError] = useState('');
   const [noPasswordMsg, setNoPasswordMsg] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -176,6 +178,7 @@ export default function MoviLogin() {
         return;
       }
       setMaskedEmail(data.masked_email || trimmed);
+      setCanales({ correo: !!data.email_sent, whatsapp: !!data.whatsapp_sent });
       setStep('express-code');
       saveLoginPreference('express');
       startCooldown(120);
@@ -283,6 +286,7 @@ export default function MoviLogin() {
         setError('No se pudo reenviar el código. Verifica tu dato.');
         return;
       }
+      setCanales({ correo: !!data.email_sent, whatsapp: !!data.whatsapp_sent });
       startCooldown(120);
       setTimeout(() => codeInputRef.current?.focus(), 100);
     } catch {
@@ -679,7 +683,11 @@ export default function MoviLogin() {
                     </button>
                     <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-[-0.025em]">Verifica tu acceso</h2>
                     <p className="mt-1.5 text-sm text-slate-500">
-                      Te enviamos un código a tu correo y WhatsApp registrados
+                      {canales.correo && canales.whatsapp
+                        ? 'Te enviamos un código a tu correo y WhatsApp registrados'
+                        : canales.correo
+                        ? 'Te enviamos el código por correo (por WhatsApp no salió). Revisa también spam.'
+                        : 'Te enviamos el código por WhatsApp'}
                     </p>
                     <p className="mt-0.5 text-sm font-semibold text-blue-600">
                       {maskedEmail}
