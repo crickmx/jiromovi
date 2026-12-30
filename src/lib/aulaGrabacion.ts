@@ -39,6 +39,8 @@ function mejorMime() {
 
 export class GrabadorClase {
   private call: CallObject;
+  /** A quién tiene en grande quien graba: la grabación sigue el mismo escenario. */
+  private enfoque: () => string | undefined;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private audioCtx: AudioContext | null = null;
@@ -52,8 +54,9 @@ export class GrabadorClase {
   private inicio = 0;
   private detenido = false;
 
-  constructor(call: CallObject) {
+  constructor(call: CallObject, enfoque: () => string | undefined = () => undefined) {
     this.call = call;
+    this.enfoque = enfoque;
     this.canvas = document.createElement('canvas');
     this.canvas.width = ANCHO;
     this.canvas.height = ALTO;
@@ -76,7 +79,8 @@ export class GrabadorClase {
     const conCamara = todos
       .filter((p) => p.tracks?.video?.state === 'playable')
       .sort((a, b) => Number(!!(b as unknown as { owner?: boolean }).owner) - Number(!!(a as unknown as { owner?: boolean }).owner));
-    return { principal: conCamara[0] ?? null, esPantalla: false };
+    const enfocado = conCamara.find((p) => p.session_id === this.enfoque());
+    return { principal: enfocado ?? conCamara[0] ?? null, esPantalla: false };
   }
 
   private pintar() {
