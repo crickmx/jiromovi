@@ -591,7 +591,12 @@ Deno.serve(async (req: Request) => {
     let whatsappDocsSent = 0;
     let whatsappFailedDocs: string[] = [];
 
-    if (userPhone && waChannel) {
+    // Sin texto de WhatsApp el evento es solo correo: mandarlo vacío lo rechaza
+    // Wazzup y castiga el mismo número que entrega los códigos de acceso.
+    const sinWhatsApp = !renderedWhatsApp.trim() && attachments.length === 0;
+    if (sinWhatsApp) {
+      // se omite
+    } else if (userPhone && waChannel) {
       const waResult = await sendWhatsApp(waChannel, supabase, userPhone, renderedWhatsApp, attachments);
       whatsappSent = waResult.sent;
       whatsappError = waResult.error || null;
