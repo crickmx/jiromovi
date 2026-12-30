@@ -4,11 +4,14 @@ import type { DailyCall, DailyParticipant } from '@daily-co/daily-js';
 import {
   Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, Hand, MessageSquare,
   Users, PhoneOff, Paperclip, Send, Shield, Volume2, CircleStop, Radio, X, Crown,
-  Copy, Check, Mail, MessageCircle, PictureInPicture2,
+  Copy, Check, Mail, MessageCircle, PictureInPicture2, Pin, PinOff, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { supabase, supabaseUrl, supabaseAnonKey } from '../../lib/supabase';
 import { aulaDaily, aulaInvitado, aulaPublicar, subirConUrlFirmada, type EntradaAula } from '../../lib/aulaDaily';
 import { GrabadorClase } from '../../lib/aulaGrabacion';
+import {
+  MAX_PRINCIPALES, MINIATURAS_POR_PAGINA, comparte, esModerador, ponentesDe, principalesDe,
+} from '../../lib/aulaEscenario';
 import { BaseModal } from '../BaseModal';
 
 export interface MensajeChat {
@@ -73,7 +76,13 @@ function PistaAudio({ pista, onBloqueado }: { pista: MediaStreamTrack; onBloquea
   return <audio ref={ref} autoPlay data-aula-audio />;
 }
 
-function VideoTile({ participante, grande, soloCamara }: { participante: DailyParticipant; grande?: boolean; soloCamara?: boolean }) {
+function VideoTile({ participante, grande, soloCamara, fijado, onFijar }: {
+  participante: DailyParticipant;
+  grande?: boolean;
+  soloCamara?: boolean;
+  fijado?: boolean;
+  onFijar?: (sessionId: string) => void;
+}) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const esPantalla = !soloCamara && participante.tracks?.screenVideo?.state === 'playable';
   const track = esPantalla
@@ -106,7 +115,7 @@ function VideoTile({ participante, grande, soloCamara }: { participante: DailyPa
         autoPlay
         playsInline
         muted
-        className={`h-full w-full bg-surface-900 ${esPantalla ? 'object-contain' : 'object-cover'}`}
+        className={`h-full w-full bg-surface-900 ${esPantalla || grande ? 'object-contain' : 'object-cover'}`}
       />
       {!track && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-800">
@@ -121,6 +130,16 @@ function VideoTile({ participante, grande, soloCamara }: { participante: DailyPa
         {participante.local && <span className="rounded bg-white/20 px-1.5 text-[10px] font-bold text-white">TÚ</span>}
         {!hablando && <MicOff className="h-3 w-3 text-white/60" />}
       </div>
+      {onFijar && (
+        <button
+          onClick={() => onFijar(participante.session_id)}
+          className={`absolute right-2 top-2 rounded-lg p-1.5 text-white ${fijado ? 'bg-accent' : 'bg-black/50 hover:bg-black/70'}`}
+          title={fijado ? 'Quitar de primer plano' : 'Poner en primer plano para todos'}
+          aria-label={fijado ? 'Quitar de primer plano' : 'Poner en primer plano para todos'}
+        >
+          {fijado ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+        </button>
+      )}
       {esPantalla && (
         <span className="absolute left-3 top-3 rounded-md bg-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
           Compartiendo
@@ -150,7 +169,15 @@ export function SalaAula({
   const [fuera, setFuera] = useState(false);
   const [sonidoBloqueado, setSonidoBloqueado] = useState(false);
   const [invitacionAV, setInvitacionAV] = useState(false);
-  const [hostId, setHostId] = useState<string | null>(null);
+  const [registrados, setRegistrados] = useState<string[]>([]);
+  const [textoPonente, setTextoPonente] = useState('');
+  const [fijados, setFijados] = useState<string[]>([]);
+  const [ponentesRemotos, setPonentesRemotos] = useState<string[]>([]);
+  const [hablandoId, setHablandoId] = useState<string | null>(null);
+  const [pagina, setPagina] = useState(0);
+  const enfoqueRef = useRef<string | undefined>(undefined);
+  // Lo que un moderador reenvía a quien entra tarde.
+  const escenarioActual = useRef<{ fijados: string[]; ponentes: string[] }>({ fijados: [], ponentes: [] });
   const bloquearSonido = useCallback(() => setSonidoBloqueado(true), []);
 
   const [mic, setMic] = useState(!esInvitado ? false : true);
@@ -194,13 +221,24 @@ export function SalaAula({
     let objeto: DailyCall | null = null;
 
     const conectar = (objeto: DailyCall) => {
+      // Con decenas de personas Daily emite ráfagas de eventos: se agrupan.
+      let pendiente: number | null = null;
       const refrescar = () => {
-        if (!vivo) return;
-        setParticipantes(Object.values(objeto.participants() ?? {}));
+        if (!vivo || pendiente !== null) return;
+        pendiente = window.setTimeout(() => {
+          pendiente = null;
+          if (!vivo) return;
+          const todos = objeto.participants() ?? {};
+          setParticipantes(Object.values(todos));
+          // Si un moderador apagó mi micrófono o cámara, el botón debe reflejarlo.
+          setMic(!!todos.local?.audio);
+          setCam(!!todos.local?.video);
+        }, 120);
       };
 
       const alEntrar = () => {
         refrescar();
+        objeto.sendAppMessage({ tipo: 'pedir-escenario' }, '*');
         setEstado('dentro');
         setCall(objeto);
         const local = objeto.participants()?.local;
@@ -216,16 +254,35 @@ export function SalaAula({
 
       const alMensaje = (e: { data?: Record<string, unknown>; fromId?: string }) => {
         const datos = e.data ?? {};
-        if (datos.tipo === 'palabra' && !anfitrion) {
+        const desde = String(e.fromId ?? '');
+        const todos = Object.values(objeto.participants() ?? {});
+        const remitente = todos.find((p) => p.session_id === desde);
+        // Cualquiera puede mandar mensajes: las órdenes solo valen si vienen de un moderador.
+        const deModerador = !!remitente && esModerador(remitente);
+        const yo = objeto.participants()?.local;
+
+        if (datos.tipo === 'palabra' && deModerador && !anfitrion) {
           objeto.setLocalAudio(true);
           setMic(true);
           avisar('El instructor te dio la palabra: tu micrófono está abierto.');
         }
-        if (datos.tipo === 'activar-av' && !anfitrion) {
-        setInvitacionAV(true);
-      }
-      if (datos.tipo === 'mano') {
-          const desde = String(e.fromId ?? '');
+        if (datos.tipo === 'activar-av' && deModerador && !anfitrion) {
+          setInvitacionAV(true);
+        }
+        if (datos.tipo === 'escenario' && deModerador) {
+          if (Array.isArray(datos.fijados)) setFijados(datos.fijados.map(String));
+          if (Array.isArray(datos.ponentes)) setPonentesRemotos(datos.ponentes.map(String));
+        }
+        if (datos.tipo === 'pedir-escenario' && yo && esModerador(yo) && desde) {
+          const { fijados: f, ponentes } = escenarioActual.current;
+          if (f.length || ponentes.length) {
+            objeto.sendAppMessage(
+              { tipo: 'escenario', ...(f.length ? { fijados: f } : {}), ...(ponentes.length ? { ponentes } : {}) },
+              desde,
+            );
+          }
+        }
+        if (datos.tipo === 'mano') {
           setManos((prev) => {
             const copia = { ...prev };
             if (datos.arriba && desde) copia[desde] = String(datos.nombre ?? 'Participante');
@@ -243,6 +300,9 @@ export function SalaAula({
         .on('track-started', refrescar)
         .on('track-stopped', refrescar)
         .on('app-message', alMensaje)
+        .on('active-speaker-change', (e) => {
+          if (vivo) setHablandoId(e?.activeSpeaker?.peerId ?? null);
+        })
         .on('error', (e) => {
           setError(e?.errorMsg || 'No se pudo conectar a la sala');
           setEstado('error');
@@ -253,7 +313,14 @@ export function SalaAula({
         });
 
       objeto
-        .join({ url: entrada.room_url, token: entrada.token, startVideoOff: true, startAudioOff: true })
+        .join({
+          url: entrada.room_url,
+          token: entrada.token,
+          startVideoOff: true,
+          startAudioOff: true,
+          // Solo se descarga el video que se está viendo (ver efecto de suscripciones).
+          subscribeToTracksAutomatically: false,
+        })
         .catch((e: Error) => {
           setError(e?.message || 'No se pudo entrar a la sala');
           setEstado('error');
@@ -295,9 +362,14 @@ export function SalaAula({
       .from('aula_evento_hosts')
       .select('usuario_id')
       .eq('evento_id', eventoId)
-      .eq('rol', 'host')
-      .limit(1)
-      .then(({ data }) => setHostId(data?.[0]?.usuario_id ?? null));
+      .in('rol', ['host', 'cohost'])
+      .then(({ data }) => setRegistrados((data ?? []).map((h) => h.usuario_id)));
+    void supabase
+      .from('aula_eventos')
+      .select('ponente')
+      .eq('id', eventoId)
+      .maybeSingle()
+      .then(({ data }) => setTextoPonente(data?.ponente ?? ''));
   }, [eventoId, esInvitado]);
 
   // ── Chat ─────────────────────────────────────────────────────────────────
@@ -596,7 +668,7 @@ export function SalaAula({
   const iniciarGrabacion = async () => {
     if (!call) return;
     try {
-      const grabador = new GrabadorClase(call);
+      const grabador = new GrabadorClase(call, () => enfoqueRef.current);
       await grabador.iniciar();
       grabadorRef.current = grabador;
       setGrabando(true);
@@ -684,15 +756,79 @@ export function SalaAula({
     return [...participantes].sort((a, b) => peso(a) - peso(b));
   }, [participantes]);
 
-  const hayPantalla = ordenados.some((p) => p.tracks?.screenVideo?.state === 'playable');
-  // Primer plano: la pantalla compartida; si no hay, la cámara del ponente.
-  const esOwner = (p: DailyParticipant) => !!(p as unknown as { owner?: boolean }).owner;
-  const ponente =
-    ordenados.find((p) => hostId && p.user_id === hostId.slice(0, 36)) ??
-    ordenados.find((p) => esOwner(p) && p.tracks?.video?.state === 'playable') ??
-    ordenados.find(esOwner);
-  const principal =
-    ordenados.find((p) => p.tracks?.screenVideo?.state === 'playable') ?? ponente ?? ordenados[0];
+  const puedoModerarSala = anfitrion || entrada.rol === 'cohost';
+  const propios = esInvitado ? [] : ponentesDe(ordenados, registrados, textoPonente);
+  // Los invitados no leen la base: usan la lista que les manda un moderador.
+  const ponentes = propios.length ? propios : [...new Set([...ponentesDe(ordenados, [], ''), ...ponentesRemotos])];
+  const principales = principalesDe(ordenados, fijados, ponentes);
+  const enPrimerPlano = principales
+    .map((id) => ordenados.find((p) => p.session_id === id))
+    .filter((p): p is DailyParticipant => !!p);
+  const pantallaDe = ordenados.find(comparte);
+
+  // Miniaturas por páginas; primero ponentes, manos levantadas, quien habla y cámaras encendidas.
+  const prioridad = (p: DailyParticipant) =>
+    principales.includes(p.session_id) ? 0
+      : manos[p.session_id] ? 1
+      : p.session_id === hablandoId ? 2
+      : p.tracks?.video?.state === 'playable' ? 3
+      : 4;
+  const miniaturas = ordenados
+    .filter((p) => pantallaDe || !principales.includes(p.session_id))
+    .sort((a, b) => prioridad(a) - prioridad(b));
+  const paginas = Math.max(1, Math.ceil(miniaturas.length / MINIATURAS_POR_PAGINA));
+  const paginaActual = Math.min(pagina, paginas - 1);
+  const visibles = miniaturas.slice(
+    paginaActual * MINIATURAS_POR_PAGINA,
+    (paginaActual + 1) * MINIATURAS_POR_PAGINA,
+  );
+  const conVideo = [...new Set([...principales, ...visibles.map((p) => p.session_id)])].join(',');
+
+  // Audio y pantalla de todos; video solo de quien se ve.
+  useEffect(() => {
+    if (!call) return;
+    const ver = new Set(conVideo.split(','));
+    const cambios: Record<string, object> = {};
+    const capas: Record<string, object> = {};
+    for (const p of participantes) {
+      if (p.local) continue;
+      const video = ver.has(p.session_id);
+      const t = p.tracks;
+      if (!t?.audio?.subscribed || !t?.screenVideo?.subscribed || !!t?.video?.subscribed !== video) {
+        cambios[p.session_id] = {
+          setSubscribedTracks: { audio: true, screenAudio: true, screenVideo: true, video },
+        };
+      }
+      if (video) capas[p.session_id] = { video: { layer: conVideo.startsWith(p.session_id) ? 2 : 0 } };
+    }
+    if (Object.keys(cambios).length) call.updateParticipants(cambios);
+    if (Object.keys(capas).length) void call.updateReceiveSettings(capas as never).catch(() => null);
+  }, [call, participantes, conVideo]);
+
+  // Quien modera mantiene a todos (incluidos invitados) con el mismo escenario.
+  const listaPonentes = propios.join(',');
+  useEffect(() => {
+    enfoqueRef.current = principales[0];
+    escenarioActual.current = { fijados, ponentes };
+  });
+  useEffect(() => {
+    if (call && puedoModerarSala && listaPonentes) {
+      call.sendAppMessage({ tipo: 'escenario', ponentes: listaPonentes.split(',') }, '*');
+    }
+  }, [call, puedoModerarSala, listaPonentes]);
+
+  const alternarFijado = (sessionId: string) => {
+    if (!call) return;
+    if (!fijados.includes(sessionId) && fijados.length >= MAX_PRINCIPALES) {
+      avisar(`Puedes fijar hasta ${MAX_PRINCIPALES} personas.`);
+      return;
+    }
+    const nuevos = fijados.includes(sessionId) ? fijados.filter((x) => x !== sessionId) : [...fijados, sessionId];
+    setFijados(nuevos);
+    call.sendAppMessage({ tipo: 'escenario', fijados: nuevos }, '*');
+  };
+  const fijar = puedoModerarSala ? alternarFijado : undefined;
+
   const manosActivas = Object.entries(manos);
   const puedoModerar = anfitrion || entrada.rol === 'cohost';
 
@@ -883,23 +1019,40 @@ export function SalaAula({
         )}
 
         <div className="flex min-h-[18rem] flex-1 flex-col gap-2 rounded-2xl bg-surface-950 p-2">
-          {!principal ? (
+          {!enPrimerPlano.length ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 text-white/50">
               <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white/70" />
               <span className="text-caption">Conectando a la sala…</span>
             </div>
+          ) : pantallaDe ? (
+            <VideoTile key={`pantalla-${pantallaDe.session_id}`} participante={pantallaDe} grande />
           ) : (
-            <VideoTile key={principal.session_id} participante={principal} grande />
+            <div className={`grid min-h-0 flex-1 auto-rows-fr gap-2 ${enPrimerPlano.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {enPrimerPlano.map((p) => (
+                <div key={p.session_id} className="flex min-h-0 flex-col">
+                  <VideoTile participante={p} grande fijado={fijados.includes(p.session_id)} onFijar={fijar} />
+                </div>
+              ))}
+            </div>
           )}
 
-          {(ordenados.length > 1 || hayPantalla) && (
-            <div className="flex h-24 shrink-0 gap-2 overflow-x-auto lg:h-32">
-              {hayPantalla && ponente && <VideoTile key={`cam-${ponente.session_id}`} participante={ponente} soloCamara />}
-              {ordenados
-                .filter((p) => p !== principal && !(hayPantalla && p === ponente))
-                .map((p) => (
-                  <VideoTile key={p.session_id} participante={p} />
+          {visibles.length > 0 && (
+            <div className="flex h-24 shrink-0 items-stretch gap-2 lg:h-32">
+              {paginas > 1 && (
+                <button onClick={() => setPagina(Math.max(0, paginaActual - 1))} disabled={paginaActual === 0} className="rounded-lg px-1 text-white/70 disabled:opacity-30" aria-label="Personas anteriores">
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+              )}
+              <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto">
+                {visibles.map((p) => (
+                  <VideoTile key={`mini-${p.session_id}`} participante={p} soloCamara fijado={fijados.includes(p.session_id)} onFijar={fijar} />
                 ))}
+              </div>
+              {paginas > 1 && (
+                <button onClick={() => setPagina(Math.min(paginas - 1, paginaActual + 1))} disabled={paginaActual >= paginas - 1} className="rounded-lg px-1 text-white/70 disabled:opacity-30" aria-label="Más personas">
+                  <ChevronRight className="h-5 w-5" />
+                </button>
+              )}
             </div>
           )}
         </div>
