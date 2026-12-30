@@ -252,6 +252,17 @@ async function publicarPortada(svg: string): Promise<{ url: string | null; error
   return { url: admin.storage.from('aula-portadas').getPublicUrl(path).data.publicUrl, error: null };
 }
 
+// On Demand solo segmenta por oficina: si la clase se limitó únicamente por
+// oficinas, la grabación hereda ese límite.
+async function oficinasDelPublico(eventoId: string): Promise<string[] | null> {
+  const { data: evento } = await admin.from('aula_eventos').select('visible_para_todos').eq('id', eventoId).maybeSingle();
+  if (evento?.visible_para_todos !== false) return null;
+  const { data } = await admin.from('aula_eventos_permisos').select('oficina_id, rol, usuario_id').eq('evento_id', eventoId);
+  const filas = data ?? [];
+  if (!filas.length || filas.some((f) => !f.oficina_id || f.rol || f.usuario_id)) return null;
+  return filas.map((f) => f.oficina_id as string);
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
 
@@ -403,7 +414,7 @@ Deno.serve(async (req) => {
       // Demand), no al evento. El vínculo clase→lección vive en
       // aula_eventos.leccion_id y aquí no se toca.
       fecha_creacion: evento.fecha_inicio ?? new Date().toISOString(),
-      oficinas_asignadas: null,
+      oficinas_asignadas: await oficinasDelPublico(evento.id as string),
     };
 
     if (leccionId) {

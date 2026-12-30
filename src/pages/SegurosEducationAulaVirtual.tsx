@@ -11,6 +11,8 @@ import { SegurosEducationLayout } from '../components/segurosEducation/SegurosEd
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import { BaseModal } from '../components/BaseModal';
+import { SelectorPermisos, type PermisosSeleccionados } from '../components/eventos/SelectorPermisos';
+import { PUBLICO_TODOS, publicoVacio, leerPublico, guardarPublico } from '../lib/aulaPublico';
 import { aulaDaily } from '../lib/aulaDaily';
 import { analyticsTracker } from '../lib/analyticsTracker';
 import { subirPortadaClase } from '../lib/aulaDaily';
@@ -36,6 +38,7 @@ interface Clase {
   transcribir: boolean;
   link_token: string | null;
   link_token_asistente: string | null;
+  visible_para_todos: boolean;
   daily_room_name: string | null;
   portada_url: string | null;
   leccion_id: string | null;
@@ -132,7 +135,7 @@ export function SegurosEducationAulaVirtual() {
   const cargar = useCallback(async () => {
     const { data: eventos } = await supabase
       .from('aula_eventos')
-      .select('id, titulo, descripcion, fecha_inicio, fecha_fin, estado, max_participantes, grabar, transcribir, link_token, link_token_asistente, daily_room_name, portada_url, leccion_id, categoria_id, creado_por, ponente')
+      .select('id, titulo, descripcion, fecha_inicio, fecha_fin, estado, max_participantes, grabar, transcribir, link_token, link_token_asistente, daily_room_name, portada_url, leccion_id, categoria_id, creado_por, ponente, visible_para_todos')
       .order('fecha_inicio', { ascending: false, nullsFirst: false })
       .limit(200);
 
@@ -289,6 +292,10 @@ export function SegurosEducationAulaVirtual() {
   };
 
   const invitarOyentes = (clase: Clase) => {
+    if (clase.visible_para_todos === false) {
+      avisar('Esta clase es para un grupo específico: no tiene link público de oyentes.');
+      return;
+    }
     if (!clase.link_token_asistente) {
       avisar('La sala todavía no está lista. Espera un momento y vuelve a intentar.');
       return;
@@ -338,6 +345,7 @@ export function SegurosEducationAulaVirtual() {
       categoriaId: string | null;
       etiquetas: string[];
       portada: File | null;
+      publico: PermisosSeleccionados;
     },
   ) => {
     const inicio = new Date(`${datos.fecha}T${datos.hora}:00-06:00`);
@@ -358,10 +366,12 @@ export function SegurosEducationAulaVirtual() {
         fecha_fin: fin.toISOString(),
         categoria_id: datos.categoriaId,
         portada_url: portadaUrl,
+        visible_para_todos: datos.publico.visible_para_todos,
       })
       .eq('id', clase.id);
 
     if (error) throw error;
+    await guardarPublico(clase.id, datos.publico);
 
     try {
       await guardarEtiquetasEvento(clase.id, datos.etiquetas);
@@ -437,6 +447,7 @@ export function SegurosEducationAulaVirtual() {
     cohosts: string[];
     ponente: string;
     portada: File | null;
+    publico: PermisosSeleccionados;
   }) => {
     if (!usuario) throw new Error('Sesión no disponible');
 
@@ -490,7 +501,7 @@ export function SegurosEducationAulaVirtual() {
         categoria_id: datos.categoriaId,
         portada_url: portadaUrl,
         creado_por: usuario.id,
-        visible_para_todos: true,
+        visible_para_todos: datos.publico.visible_para_todos,
         link_activo: true,
       })
       .select('id')
@@ -503,6 +514,9 @@ export function SegurosEducationAulaVirtual() {
       { evento_id: id, usuario_id: usuario.id, rol: 'host' },
       ...datos.cohosts.filter((u) => u !== usuario.id).map((u) => ({ evento_id: id, usuario_id: u, rol: 'cohost' })),
     ]);
+
+    // Antes de invitar: la invitación se envía solo a este público.
+    if (!datos.publico.visible_para_todos) await guardarPublico(id, datos.publico);
 
     if (datos.etiquetas.length > 0) {
       try {
@@ -527,7 +541,9 @@ export function SegurosEducationAulaVirtual() {
     return {
       id,
       invitados,
-      link: sala.link_token_asistente ? `${window.location.origin}/aula/${sala.link_token_asistente}` : null,
+      link: datos.publico.visible_para_todos && sala.link_token_asistente
+        ? `${window.location.origin}/aula/${sala.link_token_asistente}`
+        : null,
     };
   };
 
@@ -1095,6 +1111,7 @@ function FormularioClase({
     ponente: string;
     /** Si no se sube imagen, el sistema dibuja la portada. */
     portada: File | null;
+    publico: PermisosSeleccionados;
   }) => Promise<{ id: string; link: string | null; invitados?: number }>;
   onCreada: (link: string | null, invitados: number) => void;
 }) {
@@ -1109,6 +1126,7 @@ function FormularioClase({
   const [etiquetasElegidas, setEtiquetasElegidas] = useState<string[]>([]);
   const [cohosts, setCohosts] = useState<string[]>([]);
   const [ponente, setPonente] = useState('');
+  const [publico, setPublico] = useState<PermisosSeleccionados>(PUBLICO_TODOS);
   const [portada, setPortada] = useState<File | null>(null);
   const [portadaPreview, setPortadaPreview] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -1126,10 +1144,12 @@ function FormularioClase({
     if (titulo.trim().length < 3) return setError('Ponle un nombre a la capacitación');
     if (portada && !portada.type.startsWith('image/')) return setError('La imagen miniatura debe ser un archivo de imagen');
     if (portada && portada.size > 8 * 1024 * 1024) return setError('La imagen miniatura no debe pesar más de 8 MB');
+    if (publicoVacio(publico)) return setError('Elige al menos un rol, oficina o persona');
     setGuardando(true);
     setError(null);
     try {
       const res = await onCrear({
+        publico,
         titulo,
         descripcion,
         fecha,
@@ -1317,6 +1337,13 @@ function FormularioClase({
           </div>
         </div>
 
+        <div>
+          <SelectorPermisos permisos={publico} onChange={setPublico} />
+          {!publico.visible_para_todos && (
+            <p className="mt-2 text-[11px] text-neutral-400">Las selecciones se suman: entra quien cumpla cualquiera.</p>
+          )}
+        </div>
+
         <div className="flex flex-wrap gap-4 rounded-xl bg-surface-50 px-3 py-2.5 dark:bg-white/5">
           <label className="flex cursor-pointer items-center gap-2 text-caption font-medium text-neutral-700 dark:text-white/70">
             <input type="checkbox" checked={grabar} onChange={(e) => setGrabar(e.target.checked)} className="h-3.5 w-3.5 accent-[#1C37E0]" />
@@ -1387,6 +1414,7 @@ function FormularioEditarClase({
     categoriaId: string | null;
     etiquetas: string[];
     portada: File | null;
+    publico: PermisosSeleccionados;
   }) => Promise<void>;
 }) {
   const inicial = fechaHoraMX(clase.fecha_inicio);
@@ -1404,9 +1432,16 @@ function FormularioEditarClase({
   const [etiquetas, setEtiquetas] = useState<string[]>(clase.etiquetas.map((e) => e.id));
   const [portada, setPortada] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(clase.portada_url);
+  const [publico, setPublico] = useState<PermisosSeleccionados | null>(null);
+
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    leerPublico(clase.id, clase.visible_para_todos !== false)
+      .then(setPublico)
+      .catch(() => setError('No se pudo cargar el público de la clase'));
+  }, [clase.id, clase.visible_para_todos]);
   const elegirPortada = (archivo: File | null) => {
     setPortada(archivo);
     if (!archivo) {
@@ -1423,10 +1458,13 @@ function FormularioEditarClase({
     if (titulo.trim().length < 3) return setError('Ponle un nombre a la capacitación');
     if (portada && !portada.type.startsWith('image/')) return setError('La imagen debe ser un archivo de imagen');
     if (portada && portada.size > 8 * 1024 * 1024) return setError('La imagen no debe pesar más de 8 MB');
+    if (!publico) return setError('Espera a que cargue el público de la clase');
+    if (publicoVacio(publico)) return setError('Elige al menos un rol, oficina o persona');
     setGuardando(true);
     setError(null);
     try {
       await onGuardar({
+        publico,
         titulo,
         descripcion,
         ponente,
@@ -1586,6 +1624,7 @@ function FormularioEditarClase({
             />
           </label>
         </div>
+        {publico && <SelectorPermisos permisos={publico} onChange={setPublico} />}
       </div>
     </BaseModal>
   );
