@@ -18,7 +18,6 @@ const admin = createClient(
 );
 
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
-const ROLES = ['Agente', 'Empleado', 'Gerente', 'Administrador'];
 const LOTE = 20;
 
 /**
@@ -39,6 +38,12 @@ function esServicio(token: string) {
   }
 }
 
+async function audienciaDe(eventoId: string): Promise<string[]> {
+  const { data, error } = await admin.rpc('aula_audiencia', { p_evento: eventoId });
+  if (error) throw error;
+  return ((data ?? []) as Array<{ usuario_id: string }>).map((a) => a.usuario_id);
+}
+
 async function encolar(evento: {
   id: string;
   titulo: string;
@@ -53,13 +58,7 @@ async function encolar(evento: {
     .maybeSingle();
   if (marca) return 0;
 
-  const { data: usuarios } = await admin
-    .from('usuarios')
-    .select('id')
-    .in('rol', ROLES)
-    .eq('activo', true)
-    .is('deleted_at', null);
-  const lista = (usuarios ?? []) as unknown as Array<{ id: string }>;
+  const lista = (await audienciaDe(evento.id)).map((id) => ({ id }));
   if (!lista.length) return 0;
 
   const filas = lista.map((u) => ({
@@ -99,7 +98,15 @@ async function drenar() {
   let enviados = 0;
   let errores = 0;
 
+  // El público pudo cambiar después de encolar.
+  const audiencias = new Map<string, Set<string>>();
+
   for (const fila of pendientes) {
+    if (!audiencias.has(fila.evento_id)) audiencias.set(fila.evento_id, new Set(await audienciaDe(fila.evento_id)));
+    if (!audiencias.get(fila.evento_id)!.has(fila.usuario_id)) {
+      await admin.from('aula_recordatorio_envios').delete().eq('id', fila.id);
+      continue;
+    }
     const evento = (fila as unknown as { aula_eventos?: { titulo: string; descripcion: string | null; portada_url: string | null; fecha_inicio: string | null; fecha_fin: string | null } }).aula_eventos;
     if (!evento) {
       await admin.from('aula_recordatorio_envios').update({ estado: 'error', error: 'evento ausente' }).eq('id', fila.id);

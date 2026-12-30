@@ -265,7 +265,7 @@ Deno.serve(async (req) => {
     // (`link_token`) y el de asistentes (`link_token_asistente`). El tipo sale
     // de en qué columna apareció el token.
     const CAMPOS =
-      'id, titulo, estado, link_activo, daily_room_name, daily_room_url, fecha_inicio, fecha_fin, max_participantes, grabar, ponente, link_token, link_token_asistente';
+      'id, titulo, estado, link_activo, daily_room_name, daily_room_url, fecha_inicio, fecha_fin, max_participantes, grabar, ponente, link_token, link_token_asistente, visible_para_todos';
 
     const { data: porPonente } = await admin
       .from('aula_eventos')
@@ -289,6 +289,9 @@ Deno.serve(async (req) => {
     if (!evento) return json({ error: 'Este link no es válido' }, 404);
     if (!evento.link_activo || evento.estado === 'finalizado' || evento.estado === 'cancelado') {
       return json({ error: 'Esta clase ya terminó' }, 410);
+    }
+    if (tipo === 'asistente' && evento.visible_para_todos === false) {
+      return json({ error: 'Esta capacitación es para un grupo específico. Entra con tu cuenta MOVI.' }, 403);
     }
 
     // Solo para pintar la ficha de la clase antes de pedir los datos.
