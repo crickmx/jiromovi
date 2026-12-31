@@ -319,8 +319,22 @@ function MoviTiendaApp() {
 //
 // `public-page` (scroll normal del documento) solo aplica mientras se ve una
 // landing: en las pantallas de la app rompería el alto de 100dvh del shell.
+// 🔑 Va en LOS DOS apps (MoviMainSiteApp y MoviApp): `#root` es
+// `height:100vh; overflow:hidden` por defecto, así que sin esta clase una
+// landing montada en beta (o en app.movi.digital) **no se puede desplazar**.
 
-const RUTAS_LANDING = new Set(['/', '/landing', '/home', '/movi', '/producto', '/ecosistema']);
+const RUTAS_LANDING = new Set([
+  '/',
+  '/landing',
+  '/home',
+  '/movi',
+  '/producto',
+  '/ecosistema',
+  // Landings de producto: también son páginas públicas y necesitan scroll.
+  '/seguwallet',
+  '/seguwallet/home',
+  '/seguwallet-landing',
+]);
 
 function PublicPageClass() {
   const { pathname } = useLocation();
@@ -437,6 +451,7 @@ function MoviApp() {
   return (
     <BrowserRouter>
       {updateAvailable && <AppUpdateBanner />}
+      <PublicPageClass />
       <ImpersonationProvider>
         <MoviAuthProvider>
           <LoadingProvider>
