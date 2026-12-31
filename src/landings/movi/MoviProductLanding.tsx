@@ -696,7 +696,7 @@ export default function MoviProductLanding() {
                   <FichaFlotante color="#0E23E2">Trámites</FichaFlotante>
                 </div>
               </Reveal>
-              <Reveal delay={0.4} className="absolute -right-6 top-[34%] hidden sm:block lg:-right-24">
+              <Reveal delay={0.4} className="absolute -right-6 top-[34%] hidden sm:block lg:-right-32">
                 <div className="landing-flota-2">
                   <FichaFlotante color="#12A150">Notificaciones</FichaFlotante>
                 </div>
@@ -706,7 +706,7 @@ export default function MoviProductLanding() {
                   <FichaFlotante color="#2F6BFF">Mi CRM</FichaFlotante>
                 </div>
               </Reveal>
-              <Reveal delay={0.6} className="absolute -right-4 bottom-[2%] hidden sm:block lg:-right-20">
+              <Reveal delay={0.6} className="absolute -right-4 bottom-[2%] hidden sm:block lg:-right-28">
                 <div className="landing-flota">
                   <FichaFlotante color="#35D6F0">Producción</FichaFlotante>
                 </div>
