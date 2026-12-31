@@ -258,7 +258,7 @@ export default function MoviProductLanding() {
               ))}
             </nav>
 
-            <a href="https://app.movi.digital/login" className={`ml-auto hidden lg:inline-flex ${PILL}`}>
+            <a href="/login" className={`ml-auto hidden lg:inline-flex ${PILL}`}>
               Ingresar
             </a>
 
@@ -286,7 +286,7 @@ export default function MoviProductLanding() {
                     {n.label}
                   </a>
                 ))}
-                <a href="https://app.movi.digital/login" className={`py-3.5 text-[16px] font-medium text-[#0E23E2] ${FOCUS}`}>
+                <a href="/login" className={`py-3.5 text-[16px] font-medium text-[#0E23E2] ${FOCUS}`}>
                   Ingresar al portal
                 </a>
               </nav>
@@ -317,7 +317,7 @@ export default function MoviProductLanding() {
                 </Reveal>
                 <Reveal delay={0.12}>
                   <div className="mt-[38px] flex flex-wrap items-center gap-x-[30px] gap-y-4">
-                    <a href="https://app.movi.digital/login" className={PILL}>
+                    <a href="/login" className={PILL}>
                       Ingresar a mi oficina
                     </a>
                     <a
@@ -346,7 +346,7 @@ export default function MoviProductLanding() {
                     <span className="h-[7px] w-[7px] rounded-full bg-[#E2E3DE]" />
                     <span className="h-[7px] w-[7px] rounded-full bg-[#E2E3DE]" />
                     <span className="ml-2 hidden text-[12.5px] text-[#6C7280] sm:inline">
-                      app.movi.digital · Mi Oficina Virtual
+                      movi.digital · Mi Oficina Virtual
                     </span>
                     <span className="ml-auto flex items-center gap-[7px] whitespace-nowrap text-[12.5px] text-[#6C7280]">
                       <i className="block h-1.5 w-1.5 rounded-full bg-[#12A150]" aria-hidden="true" />
@@ -505,7 +505,7 @@ export default function MoviProductLanding() {
                       >
                         Ver ejemplo en vivo
                       </a>
-                      <a href="https://app.movi.digital/login" className={`${QUILL} group/quill2`}>
+                      <a href="/login" className={`${QUILL} group/quill2`}>
                         Configurar la mía
                         <span className="transition-transform duration-200 group-hover/quill2:translate-x-[3px] group-hover/quill2:-translate-y-[3px]">
                           <FlechaSalida />
@@ -637,10 +637,10 @@ export default function MoviProductLanding() {
                           <>
                             {' '}
                             <a
-                              href="https://app.movi.digital/login"
+                              href="/login"
                               className={`text-[#0E23E2] underline decoration-[rgba(14,35,226,0.32)] underline-offset-2 ${FOCUS}`}
                             >
-                              app.movi.digital/login
+                              movi.digital/login
                             </a>{' '}
                             con tu correo y contraseña registrados.
                           </>
@@ -671,7 +671,7 @@ export default function MoviProductLanding() {
                 </p>
               </Reveal>
               <Reveal delay={0.08}>
-                <a href="https://app.movi.digital/login" className={PILL_CLARO}>
+                <a href="/login" className={PILL_CLARO}>
                   Ingresar
                 </a>
               </Reveal>
@@ -725,7 +725,7 @@ export default function MoviProductLanding() {
                 <h4 className="mb-4 font-display text-[15px] font-medium text-[#0B0F1A]">Ecosistema</h4>
                 <ul className="grid gap-[11px]">
                   <li>
-                    <a href="https://app.movi.digital/login" className={FOOT_LINK}>
+                    <a href="/login" className={FOOT_LINK}>
                       Ingresar al portal
                     </a>
                   </li>
