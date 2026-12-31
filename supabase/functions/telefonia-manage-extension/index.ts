@@ -7,6 +7,7 @@ import {
   pbxFindByNumber,
   generarPasswordPBX,
 } from "../_shared/yeastarPbx.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 // Alta / edición de una extensión en el conmutador y su registro en la base de
 // MOVI. El acceso al PBX vive en `_shared/yeastarPbx.ts` (TCP+TLS crudo y API
@@ -44,7 +45,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseServiceKey = getSupabaseSecretKey()!;
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
 
     // ── Autorización ────────────────────────────────────────────────────────

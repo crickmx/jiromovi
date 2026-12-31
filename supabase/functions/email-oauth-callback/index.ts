@@ -13,6 +13,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { blobDesdeTokens, configDeProveedor, cuerpoDelIntercambio, proveedorOauthDe, tokensDeRespuesta } from '../_shared/emailOauth.ts';
 import { verificarImapXoauth2 } from '../_shared/imapXOauth2.ts';
 import { setMailboxPasswordDeCuenta, setMailboxTipoDeCuenta } from '../_shared/emailCredentials.ts';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 async function sha256Hex(valor: string): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(valor));
@@ -45,7 +46,7 @@ function volver(destino: string, params: Record<string, string>): Response {
 Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   const q = url.searchParams;
-  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, getSupabaseSecretKey()!, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 

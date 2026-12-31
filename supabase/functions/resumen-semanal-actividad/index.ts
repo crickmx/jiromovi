@@ -30,6 +30,7 @@
 // viaja (pasó el 09/10 con process-poliza-pdf).
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { getSupabaseSecretKey, isSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -268,7 +269,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const serviceKey = getSupabaseSecretKey()!;
     const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
 
     // ── Quién puede dispararlo ───────────────────────────────────────────
@@ -305,7 +306,7 @@ Deno.serve(async (req: Request) => {
 
     let permitido =
       (!!secretoPropio && secretoHeader === secretoPropio) ||
-      (!!serviceKey && (secretoHeader === serviceKey || auth === serviceKey));
+      (isSupabaseSecretKey(secretoHeader) || isSupabaseSecretKey(auth));
 
     if (!permitido && auth) {
       const { data: { user } } = await supabase.auth.getUser(auth);

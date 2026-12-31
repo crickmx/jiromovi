@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto } from "../_shared/iaProveedor.ts";
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -37,7 +38,7 @@ async function __moviGuard(
     new Response(JSON.stringify({ success: false, error: msg }), { status, headers: h });
 
   const url = Deno.env.get("SUPABASE_URL");
-  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const legacyService = getSupabaseSecretKey() ?? "";
   const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   const apikeyHdr = (req.headers.get("apikey") ?? "").trim();
 
@@ -66,7 +67,7 @@ async function __moviGuard(
       if (role === "service_role") {
         if (__moviOkSecrets.has(bearer)) return null;
         const r = await fetch(`${url}/auth/v1/admin/users?per_page=1`, {
-          headers: { Authorization: `Bearer ${bearer}`, apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? bearer },
+          headers: { Authorization: `Bearer ${bearer}`, apikey: getSupabasePublishableKey() ?? bearer },
         });
         await r.body?.cancel();
         if (r.ok) {
@@ -80,7 +81,7 @@ async function __moviGuard(
   if (!bearer || !bearer.startsWith("eyJ")) return deny(401, "No autenticado");
   if (opts.roles.length === 0) return deny(403, "No autorizado");
 
-  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? legacyService;
+  const anon = getSupabasePublishableKey() ?? legacyService;
   const ur = await fetch(`${url}/auth/v1/user`, {
     headers: { Authorization: `Bearer ${bearer}`, apikey: anon },
   });
@@ -114,7 +115,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseServiceKey = getSupabaseSecretKey()!;
     const openaiKey = iaKey();
     const supabase = createClient(supabaseUrl, supabaseServiceKey, {
       auth: { autoRefreshToken: false, persistSession: false },

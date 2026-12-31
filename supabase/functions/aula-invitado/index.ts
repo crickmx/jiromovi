@@ -12,6 +12,7 @@
 // El link caduca solo: al finalizar la clase, link_activo pasa a false.
 // ---------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -27,7 +28,7 @@ const json = (body: unknown, status = 200) =>
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  getSupabaseSecretKey()!,
   { auth: { persistSession: false } },
 );
 

@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 
 // Cron (cada 1 min) de escalamiento de leads seguros.express (Parte D.2).
 // - Expande el anillo de km de los leads no tomados cuyo intervalo ya venció.
@@ -63,7 +64,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-  const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const supabaseServiceKey = getSupabaseSecretKey()!;
 
   // Sólo el cron (llave de servidor) o un Administrador autenticado. Al cron se
   // le reconoce por: (a) el rol service_role de su JWT legacy, o (b) que mande
@@ -72,7 +73,7 @@ Deno.serve(async (req: Request) => {
   const authHeader = req.headers.get('Authorization') || '';
   const isServiceCall = jwtRole(authHeader) === 'service_role' || isServerKeyRequest(req);
   if (!isServiceCall) {
-    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const anonKey = getSupabasePublishableKey()!;
     const userClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
     });

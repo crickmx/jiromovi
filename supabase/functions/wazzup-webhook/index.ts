@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getWhatsappApiKey } from "../_shared/emailCredentials.ts";
 import { markWazzupDeliveryFailed, describeWazzupError } from "../_shared/wazzupDelivery.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -46,7 +47,7 @@ Deno.serve(async (req: Request) => {
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    getSupabaseSecretKey()!,
     { auth: { autoRefreshToken: false, persistSession: false } }
   );
 
@@ -535,7 +536,7 @@ Deno.serve(async (req: Request) => {
               logs.push(`auto_mode_session=${convMode.active_session_id}`);
 
               const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-              const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+              const serviceKey = getSupabaseSecretKey()!;
 
               // Call the assistant process function
               const processRes = await fetch(
@@ -652,7 +653,7 @@ Deno.serve(async (req: Request) => {
                 }));
 
                 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-                const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+                const serviceKey = getSupabaseSecretKey()!;
 
                 const saRes = await fetch(
                   `${supabaseUrl}/functions/v1/contact-center-smart-assistant`,

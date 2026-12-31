@@ -9,6 +9,7 @@
 //
 // Se despliega desde el dashboard: todo vive en esta carpeta, sin _shared.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -73,8 +74,8 @@ Deno.serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
+    const serviceKey = getSupabaseSecretKey()!;
+    const anonKey = getSupabasePublishableKey() ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
     const authHeader = req.headers.get("Authorization") ?? "";
 
     // Cliente con la sesión de quien envía: la RLS decide si puede ver la cotización.

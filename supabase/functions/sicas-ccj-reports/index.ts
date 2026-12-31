@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { SicasSoapReportClient } from "./sicasSoapReportClient.ts";
+import { getSupabaseSecretKey, isSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -412,7 +413,7 @@ function defaultAutoSyncFilters(reportType: ReportType): ReportFilters {
 
 function scheduleReportWorker(runId: string) {
   const projectUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const serviceRoleKey = getSupabaseSecretKey()!;
   EdgeRuntime.waitUntil(
     fetch(`${projectUrl}/functions/v1/sicas-ccj-reports`, {
       method: "POST",
@@ -905,7 +906,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return jsonResponse(405, { ok: false, error: "Método no permitido." });
 
   try {
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const serviceRoleKey = getSupabaseSecretKey()!;
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       serviceRoleKey,
@@ -922,7 +923,7 @@ Deno.serve(async (req: Request) => {
     const codeAuth = Deno.env.get("SICAS_CODE_AUTH") || config?.code_auth || "";
 
     if (body.action === "processReportRun" || body.action === "processPendingRun") {
-      if (token !== serviceRoleKey || !body.runId) {
+      if (!isSupabaseSecretKey(token) || !body.runId) {
         return jsonResponse(403, { ok: false, error: "Worker no autorizado." });
       }
       if (!username || !password) {

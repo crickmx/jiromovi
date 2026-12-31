@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -145,7 +146,7 @@ interface CompositeParams {
 
 async function buildAndUploadComposite(params: CompositeParams): Promise<string | null> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceRoleKey = getSupabaseSecretKey();
   if (!supabaseUrl || !serviceRoleKey) return null;
 
   // Download background image and convert to base64
@@ -459,7 +460,7 @@ function proveedorIa(): ProveedorIa {
 // publica: el resto del flujo (composicion de la portada) trabaja con URLs.
 async function subirImagenIa(bytes: Uint8Array, ext: string, contentType: string): Promise<string | null> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceRoleKey = getSupabaseSecretKey();
   if (!supabaseUrl || !serviceRoleKey) return null;
 
   const supabase = createClient(supabaseUrl, serviceRoleKey);

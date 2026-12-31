@@ -11,6 +11,7 @@
 //   estado         (autenticado)       estado del evento (respaldo si falla realtime)
 // ---------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const MAX_SALA = 200;
 const CORS = {
@@ -29,7 +30,7 @@ const DAILY_API = 'https://api.daily.co/v1';
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  getSupabaseSecretKey()!,
   { auth: { persistSession: false } },
 );
 
@@ -241,7 +242,7 @@ Deno.serve(async (req) => {
   const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
 
   const esServicio = (() => {
-    const envKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+    const envKey = getSupabaseSecretKey() ?? '';
     if (bearer && bearer === envKey) return true;
     if (bearer.startsWith('sb_secret_')) return true;
     if (!bearer.startsWith('eyJ')) return false;
@@ -316,7 +317,7 @@ Deno.serve(async (req) => {
         const resp = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/aula-daily-webhook`, {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+            Authorization: `Bearer ${getSupabaseSecretKey()}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({

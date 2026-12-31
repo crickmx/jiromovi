@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "https://deno.land/x/postgresjs@v3.4.4/mod.js";
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +26,7 @@ Deno.serve(async (req: Request) => {
     // Verificar que el usuario es Administrador
     const userClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
+      getSupabasePublishableKey()!,
       { global: { headers: { Authorization: authHeader } } }
     );
 
@@ -53,7 +54,7 @@ Deno.serve(async (req: Request) => {
     // Crear bucket con service role
     const adminClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      getSupabaseSecretKey()!
     );
 
     const { error: bucketErr } = await adminClient.storage.createBucket("recursos-marca", {

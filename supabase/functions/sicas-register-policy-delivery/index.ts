@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -1337,7 +1338,7 @@ Deno.serve(async (req: Request) => {
     let currentStep: RegistrationStep = "start";
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseServiceKey = getSupabaseSecretKey()!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     // Circuit breaker check (non-blocking: if import fails, skip check)
@@ -2158,7 +2159,7 @@ Deno.serve(async (req: Request) => {
     try {
       if (createClient) {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-        const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+        const supabaseServiceKey = getSupabaseSecretKey()!;
         const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
         // Try to extract delivery_id from the body

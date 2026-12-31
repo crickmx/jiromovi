@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { SicasSoapReportClient } from "../_shared/sicasSoapReportClient.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -105,7 +106,7 @@ function appendPageLog(syncState: SyncState, entry: PageLogEntry): void {
 
 async function triggerSelfContinuation(jobId: string): Promise<void> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const supabaseKey = getSupabaseSecretKey()!;
   const url = `${supabaseUrl}/functions/v1/sicas-bulk-sync`;
   try {
     await fetch(url, {
@@ -166,7 +167,7 @@ Deno.serve(async (req: Request) => {
     const action: string = body.action || "start";
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseKey = getSupabaseSecretKey()!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     // Read config

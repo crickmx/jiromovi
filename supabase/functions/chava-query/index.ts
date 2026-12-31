@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { iaBaseUrl, iaKey, iaModeloEmbeddings, iaModeloTexto, iaModeloValido, openAiKey } from "../_shared/iaProveedor.ts";
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -509,7 +510,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const serviceRoleKey = getSupabaseSecretKey()!;
     const openaiKey = iaKey();
 
     if (!openaiKey) {
@@ -528,7 +529,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const supabase = createClient(supabaseUrl, serviceRoleKey);
-    const userClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    const userClient = createClient(supabaseUrl, getSupabasePublishableKey()!, {
       global: { headers: { Authorization: authHeader } },
     });
 
@@ -898,7 +899,7 @@ Deno.serve(async (req: Request) => {
     console.error(`[${refId}] Chava query error (${errTipo}):`, errMsg);
 
     try {
-      const errorSupabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const errorSupabase = createClient(Deno.env.get("SUPABASE_URL")!, getSupabaseSecretKey()!);
       await audit.save(errorSupabase, {
         usuario_id: "unknown", conversacion_id: null,
         modulo: "chava", ruta: "/chava", pregunta: "",

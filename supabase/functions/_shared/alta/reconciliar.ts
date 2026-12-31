@@ -10,6 +10,7 @@
 import { type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { bitacora, transicion, type AltaRow } from './service.ts';
 import { getIdentityProvider, getSignatureProvider, type RefFirma } from './providers.ts';
+import { getSupabaseSecretKey } from "../supabaseKeys.ts";
 
 const MAX_INTENTOS = 2;
 
@@ -34,7 +35,7 @@ async function dispararFinalizar(altaId: string): Promise<void> {
   const url = `${Deno.env.get('SUPABASE_URL')}/functions/v1/alta-finalizar`;
   await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getSupabaseSecretKey()}` },
     body: JSON.stringify({ alta_id: altaId }),
   }).catch((e) => console.error('[alta] dispararFinalizar (no fatal):', e));
 }

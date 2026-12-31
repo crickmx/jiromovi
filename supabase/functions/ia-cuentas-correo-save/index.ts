@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { setIaMailboxPassword } from "../_shared/emailCredentials.ts";
 import { emailCorsHeaders, forbiddenOriginResponse } from "../_shared/emailCors.ts";
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 
 // Crea o actualiza una cuenta de correo del módulo de Automatización IA.
 // La contraseña viaja solo en este request (HTTPS) y se cifra server-side
@@ -17,7 +18,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabase = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    const supabase = createClient(supabaseUrl, getSupabaseSecretKey()!, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
@@ -28,7 +29,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const userClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    const userClient = createClient(supabaseUrl, getSupabasePublishableKey()!, {
       global: { headers: { Authorization: authHeader } },
       auth: { autoRefreshToken: false, persistSession: false },
     });

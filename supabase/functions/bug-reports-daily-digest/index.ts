@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 // Corre una vez al día (cron, ver migracion) - barre todos los reportes de bug,
 // anota cuales ya estan cerrados (con fecha + ultimo comentario) para que un
@@ -19,7 +20,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const serviceRoleKey = getSupabaseSecretKey()!;
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     const { data: reportes, error } = await supabase

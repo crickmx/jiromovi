@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -806,7 +807,7 @@ Deno.serve(async (req: Request) => {
     CryptoJS = await loadCryptoJS();
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseServiceKey = getSupabaseSecretKey()!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const sicasUsername = Deno.env.get("SICAS_USERNAME") || Deno.env.get("SICAS_USUARIO") || "";
@@ -1107,7 +1108,7 @@ Deno.serve(async (req: Request) => {
       const delivery_id = body.delivery_id || body.policy_delivery_id || body.id;
       if (delivery_id && createClient) {
         const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-        const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+        const supabaseServiceKey = getSupabaseSecretKey()!;
         const supabase = createClient(supabaseUrl, supabaseServiceKey);
         await supabase.from("policy_deliveries").update({
           sicas_registration_status: "document_not_created",

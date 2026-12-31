@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getWhatsappApiKey } from "../_shared/emailCredentials.ts";
 import { readWazzupResponse } from "../_shared/wazzupDelivery.ts";
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 // ===== Guardia de autenticación MOVI (2026-11-17) =====
 // Uso, al inicio del handler (después de OPTIONS):
 //   const __denied = await __moviGuard(req, { roles: [...], allowService: true });
@@ -15,7 +16,7 @@ async function __moviGuard(req: Request, opts: { roles: string[]; allowService: 
   const h = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Content-Type": "application/json" };
   const deny = (status: number, msg: string) => new Response(JSON.stringify({ success: false, error: msg }), { status, headers: h });
   const url = Deno.env.get("SUPABASE_URL")!;
-  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const legacyService = getSupabaseSecretKey() ?? "";
   const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   const apikeyHdr = (req.headers.get("apikey") ?? "").trim();
   if (opts.allowService) {
@@ -39,7 +40,7 @@ async function __moviGuard(req: Request, opts: { roles: string[]; allowService: 
       } catch { /* no es JWT */ }
       if (role === "service_role") {
         if (__moviOkSecrets.has(bearer)) return null;
-        const r = await fetch(`${url}/auth/v1/admin/users?per_page=1`, { headers: { Authorization: `Bearer ${bearer}`, apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? bearer } });
+        const r = await fetch(`${url}/auth/v1/admin/users?per_page=1`, { headers: { Authorization: `Bearer ${bearer}`, apikey: getSupabasePublishableKey() ?? bearer } });
         await r.body?.cancel();
         if (r.ok) { __moviOkSecrets.add(bearer); return null; }
       }
@@ -47,7 +48,7 @@ async function __moviGuard(req: Request, opts: { roles: string[]; allowService: 
   }
   if (!bearer || !bearer.startsWith("eyJ")) return deny(401, "No autenticado");
   if (opts.roles.length === 0) return deny(403, "No autorizado");
-  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? legacyService;
+  const anon = getSupabasePublishableKey() ?? legacyService;
   const ur = await fetch(`${url}/auth/v1/user`, { headers: { Authorization: `Bearer ${bearer}`, apikey: anon } });
   if (!ur.ok) { await ur.body?.cancel(); return deny(401, "No autenticado"); }
   const user = await ur.json();
@@ -118,7 +119,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const supabaseServiceKey = getSupabaseSecretKey()!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const payload: WhatsAppPayload = await req.json();
