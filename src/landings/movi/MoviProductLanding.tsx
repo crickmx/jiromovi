@@ -131,15 +131,25 @@ function useRevelar() {
   }, []);
 }
 
-/** El lienzo oscuro tiene que serlo también en el documento: si el fondo del
- *  `body` se queda claro, el rebote del scroll en móvil y cualquier zona sin
- *  pintar asoman en blanco. Se restaura al desmontar (al navegar a la app). */
-function useFondoDocumento() {
+/** Entorno de la landing mientras está montada:
+ *
+ *  · `#root` es `height:100vh; overflow:hidden` por defecto, así que la página
+ *    necesita la clase `public-page` para que el documento crezca y se pueda
+ *    desplazar. En `MoviMainSiteApp` la pone `PublicPageClass`, pero la landing
+ *    también se monta en beta y en las vistas de diseño, donde no existe: se
+ *    asegura aquí y se retira al salir.
+ *  · El fondo del `body` se pinta oscuro; si no, el rebote del scroll en móvil
+ *    asoma en blanco. */
+function useEntornoLanding() {
   useEffect(() => {
-    const previo = document.body.style.backgroundColor;
+    const raiz = document.getElementById('root');
+    const teniaClase = raiz?.classList.contains('public-page') ?? false;
+    raiz?.classList.add('public-page');
+    const fondoPrevio = document.body.style.backgroundColor;
     document.body.style.backgroundColor = '#05070F';
     return () => {
-      document.body.style.backgroundColor = previo;
+      if (!teniaClase) raiz?.classList.remove('public-page');
+      document.body.style.backgroundColor = fondoPrevio;
     };
   }, []);
 }
@@ -449,7 +459,7 @@ export default function MoviProductLanding() {
   const reduce = useReducedMotion();
   useRevelar();
   useFocoCursor();
-  useFondoDocumento();
+  useEntornoLanding();
 
   const { scrollYProgress } = useScroll();
   const progreso = useSpring(scrollYProgress, { stiffness: 120, damping: 24, mass: 0.3 });
