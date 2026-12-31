@@ -146,7 +146,7 @@ async function drenar() {
             : 'aula_recordatorio_email';
 
     // Enlace directo a la sala de esa clase (no al listado).
-    const urlClase = `${Deno.env.get('APP_URL') ?? 'https://app.movi.digital'}/seguros-education/aula-virtual/${fila.evento_id}`;
+    const urlClase = `${Deno.env.get('APP_URL') ?? 'https://movi.digital'}/seguros-education/aula-virtual/${fila.evento_id}`;
 
     try {
       const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/enviar-correo-transaccional`, {
@@ -171,7 +171,7 @@ async function drenar() {
             // Gmail y Outlook no pintan SVG: si la portada es vectorial se usa
             // el logo en PNG para que el correo nunca salga sin imagen.
             imagen: !evento.portada_url || evento.portada_url.toLowerCase().endsWith('.svg')
-              ? `${Deno.env.get('APP_URL') ?? 'https://app.movi.digital'}/movirecurso_11.png`
+              ? `${Deno.env.get('APP_URL') ?? 'https://movi.digital'}/movirecurso_11.png`
               : evento.portada_url,
             url: urlClase,
           },

@@ -64,14 +64,14 @@ Deno.serve(async (req) => {
     `Tipo: ${ticket.tipo_tramite ?? "—"}\n` +
     `Estatus: ${ticket.custom_estatus_label ?? "—"}\n\n` +
     `*Comentario del ejecutivo:*\n${comentario}\n\n` +
-    `Ver trámite: https://app.movi.digital/tramites/${ticket_id}`;
+    `Ver trámite: https://movi.digital/tramites/${ticket_id}`;
 
   const subject = `Escalación — Trámite ${ticket.folio}`;
   const htmlBody =
     `<p><strong>Escalación de trámite: ${ticket.folio}</strong></p>` +
     `<p>Tipo: ${ticket.tipo_tramite ?? "—"}<br>Estatus: ${ticket.custom_estatus_label ?? "—"}</p>` +
     `<p><strong>Comentario del ejecutivo:</strong><br>${comentario.replace(/\n/g, "<br>")}</p>` +
-    `<p><a href="https://app.movi.digital/tramites/${ticket_id}">Ver trámite</a></p>`;
+    `<p><a href="https://movi.digital/tramites/${ticket_id}">Ver trámite</a></p>`;
 
   // 5. Send notifications
   let notified = 0;

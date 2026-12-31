@@ -662,7 +662,7 @@ export function UnifiedConversationThread({ conversation, onBack, currentUserId,
   };
 
   const sendFormLink = (form: QuoteForm) => {
-    const base = import.meta.env.VITE_APP_URL || 'https://app.movi.digital';
+    const base = import.meta.env.VITE_APP_URL || 'https://movi.digital';
     const url = `${base}/tramites/formularios/nuevo/${form.slug || form.form_type}`;
     setText(`Te comparto el formulario de cotizacion:\n*${form.title}*\n${url}`);
     setShowForms(false);

@@ -12,7 +12,7 @@ const corsHeaders = {
 const MAX_SUBJECT_LENGTH = 140;
 const MAX_ATTACHMENT_SIZE_BYTES = 20 * 1024 * 1024; // 20MB per file
 const MAX_TOTAL_ATTACHMENT_SIZE_BYTES = 25 * 1024 * 1024; // 25MB total for email
-const BASE_URL = "https://app.movi.digital";
+const BASE_URL = "https://movi.digital";
 const SIGNED_URL_DURATION_SECONDS = 3600; // 1 hour
 
 // ============================================================

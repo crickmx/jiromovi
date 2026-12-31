@@ -34,7 +34,7 @@ function destinoPermitido(volverA: string | null): string {
 }
 
 function volver(destino: string, params: Record<string, string>): Response {
-  const u = new URL(destino || 'https://app.movi.digital/');
+  const u = new URL(destino || 'https://movi.digital/');
   u.searchParams.set('correo', params.resultado);
   for (const [k, v] of Object.entries(params)) {
     if (k !== 'resultado') u.searchParams.set(k, v.slice(0, 300));

@@ -198,7 +198,7 @@ export function TiendaCatalogo() {
           <div className="flex items-center gap-2">
           <BotonCarritoPublico />
           <a
-            href="https://app.movi.digital/store"
+            href="https://movi.digital/store"
             target="_blank"
             rel="noopener noreferrer"
             className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-xl bg-accent hover:bg-[#1e5fac] text-accent-foreground transition-all shadow-sm"
@@ -367,7 +367,7 @@ export function TiendaCatalogo() {
             {productosFiltrados.map(p => {
               const esServicio = p.tipo_item === 'servicio';
               const esPorPedido = p.disponibilidad === 'por_pedido';
-              const comprarUrl = `https://app.movi.digital/store?producto=${p.id}`;
+              const comprarUrl = `https://movi.digital/store?producto=${p.id}`;
               const esPublico = esProductoPublico(p);
 
               return (
