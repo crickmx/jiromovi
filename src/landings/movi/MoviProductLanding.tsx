@@ -1,34 +1,41 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { AnimatePresence, animate, motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   MOVI Digital — home público de `movi.digital`  (claro + dinámico)
+   MOVI Digital — home público de `movi.digital`
    ───────────────────────────────────────────────────────────────────────────
-   Mismo copy, mismas ligas y mismos logos oficiales. El registro: versión clara
-   premium con bandas de color, movimiento constante, ilustración propia y
-   maquetas REALES de la plataforma — no capturas de stock ni cifras inventadas:
-   folios, estados, ramos, aseguradoras y quincenas del dominio.
+   REGLA DE ESTE ARCHIVO: aquí sólo entra lo que EXISTE en producción.
 
-   Reglas del sitio que NO se tocan (feedback del usuario):
-     · sin píldora de eyebrow sobre cada titular —hay UNA, en el hero, con un
-       hecho—; sin rótulos en mayúsculas espaciadas fuera de la marquesina, que
-       es una banda de texto y no un rótulo de sección;
-     · sin una palabra de color dentro del titular;
-     · sin rejillas de tarjetas iguales con icono arriba;
-     · logos oficiales sin redibujar ni recolorear.
+   Todo el contenido está verificado contra el producto, no contra el marketing
+   anterior:
+     · `store/movi/ficha.md` — la ficha oficial de tienda (App Store / Play), con
+       el texto aprobado y la lista real de funciones.
+     · Las rutas reales de la app (`src/pages/MoviFullRoutes.tsx`).
+     · Las pantallas reales que se ven en `store/movi/capturas/`, que son las que
+       se publicaron en las tiendas. Esas capturas se extrajeron del marco
+       promocional y se guardan en `public/capturas/movi/*.webp` (53–62 kB).
 
-   Color: la clase `accent` de Tailwind NO sirve (resuelve a #164281, el de la
-   interfaz). El azul MOVI va literal (#0E23E2) y su tinte (#EDF0FF) para las
-   bandas de color.
+   NO se inventan módulos, funciones, cifras ni nombres: los datos que se leen en
+   las maquetas (folios TK…, «Póliza emitida», $48,230.50, GNP/AXA/Quálitas/
+   Seguros Monterrey, «78% de tu meta anual») son los que muestran las capturas
+   oficiales de la app.
 
-   Tailwind: las clases se escriben literales; nada armado por interpolación en
-   runtime, porque el escáner lee el texto fuente y no lo genera.
+   Reglas del sitio que no se tocan: una sola píldora y con un hecho real, sin
+   rótulos en mayúsculas sobre cada titular, sin palabra de color en el titular,
+   sin rejillas de tarjetas iguales con icono arriba, y los logos oficiales sin
+   redibujar ni recolorear.
 
-   Movimiento: transform/opacity, con `prefers-reduced-motion` apagando
-   marquesina, auroras, retícula, latidos, flotantes y foco. El contenido NUNCA
-   depende de JS para verse: la clase `landing-anim` la pone JS al montar y hay
-   red de seguridad por tiempo.
+   Color: la clase `accent` de Tailwind NO sirve (resuelve a #164281). El azul
+   MOVI va literal (#0E23E2) y su tinte (#EDF0FF) para las bandas.
+
+   Tailwind: clases literales. Nada armado por interpolación en runtime, porque el
+   escáner lee el texto fuente y no lo genera.
+
+   Movimiento: transform/opacity; con `prefers-reduced-motion` se apagan
+   carrusel, marquesinas, auroras, retícula, latidos, flotantes y foco. El
+   contenido no depende de JS para verse: la clase `landing-anim` la pone JS al
+   montar y hay red de seguridad por tiempo.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const ANIO = new Date().getFullYear();
@@ -63,14 +70,162 @@ const H2 =
   'font-display text-[clamp(1.9rem,4vw,3.3rem)] font-medium leading-[1.04] tracking-[-0.035em] text-balance max-w-[20ch] text-[#0B0F1A]';
 const H3 = 'font-display font-medium tracking-[-0.024em] text-[#0B0F1A]';
 const LEAD = 'text-[clamp(1.05rem,1.4vw,1.2rem)] leading-[1.55] text-[#4A5060] max-w-[58ch]';
-const ENT = 'max-w-[60ch] text-[#4A5060]';
+const ENT = 'max-w-[62ch] text-[#4A5060]';
 
 const EASE: [number, number, number, number] = [0.2, 0.7, 0.3, 1];
 
 const LOGO_SEGUWALLET = '/seguwallet-logo.png';
 const LOGO_EDUCATION = '/movirecurso_11.png';
 
-const SOMBRA_PANEL = 'shadow-[0_1px_2px_rgba(11,15,26,0.04),0_34px_70px_-40px_rgba(11,15,26,0.45)]';
+/* ── Las pantallas REALES de la app (capturas oficiales de tienda) ────────── */
+
+const PANTALLAS = [
+  {
+    clave: 'oficina',
+    src: '/capturas/movi/oficina.webp',
+    alt: 'Pantalla de inicio de MOVI Digital: producción, metas y convención del agente',
+    titulo: 'Tu oficina, en el bolsillo',
+    bajada: 'Producción, metas y convención de un vistazo.',
+  },
+  {
+    clave: 'tramites',
+    src: '/capturas/movi/tramites.webp',
+    alt: 'Pantalla de Trámites de MOVI Digital con folios y estatus',
+    titulo: 'Todos tus trámites, en tiempo real',
+    bajada: 'Emisiones, endosos y renovaciones con seguimiento.',
+  },
+  {
+    clave: 'colaboracion',
+    src: '/capturas/movi/colaboracion.webp',
+    alt: 'Detalle de un trámite con comentarios, archivos y menciones',
+    titulo: 'Colabora con Mesa de Control',
+    bajada: 'Comentarios, archivos y menciones en cada trámite.',
+  },
+  {
+    clave: 'comisiones',
+    src: '/capturas/movi/comisiones.webp',
+    alt: 'Pantalla de comisiones por aseguradora y por póliza',
+    titulo: 'Tus comisiones, claras y a tiempo',
+    bajada: 'Detalle por aseguradora y por póliza.',
+  },
+  {
+    clave: 'cotizador',
+    src: '/capturas/movi/cotizador.webp',
+    alt: 'Multicotizador comparando aseguradoras para un seguro de auto',
+    titulo: 'Cotiza y comparte en minutos',
+    bajada: 'Compara aseguradoras y envía el comparativo a tu cliente.',
+  },
+];
+
+/** Módulos reales, cada uno con su pantalla real (mismo índice que PANTALLAS). */
+const MODULOS = [
+  {
+    t: 'Trámites con seguimiento',
+    d: 'Levanta emisiones, endosos, renovaciones y cobranza en segundos. Ve el estatus, quién lo atiende y la fecha promesa.',
+    pantalla: 1,
+    dato: 'TK4A92F · Emisión de póliza de auto · Póliza emitida',
+  },
+  {
+    t: 'Colabora en cada trámite',
+    d: 'Comenta, menciona a tu equipo y adjunta documentos o fotos desde la cámara, todo dentro del trámite.',
+    pantalla: 2,
+    dato: 'TK7C11B · Cotización Gastos Médicos · En revisión',
+  },
+  {
+    t: 'Tus comisiones, claras',
+    d: 'Detalle por aseguradora y por póliza, con tu estado de cuenta en PDF.',
+    pantalla: 3,
+    dato: 'Total a pagar $48,230.50 · depósito 15 de noviembre',
+  },
+  {
+    t: 'Cotiza y comparte',
+    d: 'Compara aseguradoras para el mismo riesgo y envía el comparativo a tu cliente por WhatsApp.',
+    pantalla: 4,
+    dato: 'Quálitas $11,840 · GNP $12,390 · AXA $12,960 · HDI $13,105',
+  },
+  {
+    t: 'Tu producción y tu convención',
+    d: 'Tu avance contra la meta, tu nivel de convención y lo que te falta para el siguiente.',
+    pantalla: 0,
+    dato: '78% de tu meta anual · faltan $356,000 · Nivel Oro',
+  },
+];
+
+const PILARES = [
+  { t: 'Trámites con seguimiento en tiempo real', d: 'Estatus, responsable y fecha promesa de cada trámite.' },
+  { t: 'Tus comisiones claras', d: 'Por aseguradora y por póliza, con estado de cuenta en PDF.' },
+  { t: 'Cotiza y comparte', d: 'Compara aseguradoras y manda el comparativo por WhatsApp.' },
+  { t: 'CRM y cartera', d: 'Clientes, prospectos y pólizas, con recordatorios de renovación.' },
+];
+
+const ECOSISTEMA = [
+  'Mi CRM y cartera',
+  'Agenda',
+  'Comunicados',
+  'Aula Virtual',
+  'MOVI Store',
+  'Asistente Chava',
+  'Mi página web',
+  'Centro digital: correo, WhatsApp y chat',
+];
+
+/** Flujo real: lo que se ve en el cotizador, en trámites y en comisiones. */
+const FLUJO = [
+  { t: 'Cotizas en el multicotizador', d: 'Comparas aseguradoras para el mismo riesgo.', icono: 'cotiza' },
+  { t: 'Se levanta el trámite', d: 'Con estatus, responsable y fecha promesa.', icono: 'tramite' },
+  { t: 'Colaboras en el trámite', d: 'Comentarios, menciones y documentos adjuntos.', icono: 'colabora' },
+  { t: 'Cae tu comisión', d: 'Por aseguradora y por póliza, con estado de cuenta en PDF.', icono: 'comision' },
+];
+
+/** Aseguradoras cuyos logos ya están en el sitio, y que el cotizador compara. */
+const ASEGURADORAS = [
+  { src: '/gnp-seguros.png', alt: 'GNP Seguros' },
+  { src: '/qualitas-compania-de-seguros-logo-png_seeklogo-329374-2.png', alt: 'Quálitas' },
+  { src: '/mapfre-seguros-logo-png_seeklogo-225013.png', alt: 'Mapfre' },
+  { src: '/chubb-logo-png_seeklogo-299281.png', alt: 'Chubb' },
+  { src: '/inbursa-logo-png_seeklogo-403106.png', alt: 'Inbursa' },
+  { src: '/zurich-logo-png_seeklogo-156664.png', alt: 'Zurich' },
+  { src: '/logo_anaseguros.png', alt: 'ANA Seguros' },
+  { src: '/plan-seguro-logo.png', alt: 'Plan Seguro' },
+  { src: '/seguros-atlas-logo-png_seeklogo-251455.png', alt: 'Seguros Atlas' },
+  { src: '/afirme-logo-png_seeklogo-4173.png', alt: 'Afirme' },
+  { src: '/allianz-seguros-logo-png_seeklogo-179147.png', alt: 'Allianz' },
+];
+
+/** Comisiones por aseguradora: los importes que muestra la captura oficial. */
+const COMISIONES: [string, number, string][] = [
+  ['GNP Seguros', 19840, '#0E23E2'],
+  ['AXA Seguros', 14210, '#7A5AF8'],
+  ['Quálitas', 9630, '#12A150'],
+  ['Seguros Monterrey', 4550, '#C2760A'],
+];
+
+const PREGUNTAS: { q: string; a: string; conEnlace?: boolean }[] = [
+  {
+    q: '¿Cómo accedo a MOVI Digital?',
+    a: 'Con la cuenta que te asigna Grupo JIRO o tu oficina. Si ya eres agente o colaborador de la red, entra desde',
+    conEnlace: true,
+  },
+  {
+    q: '¿Tiene algún costo para los agentes y colaboradores?',
+    a: 'No. MOVI Digital es gratuita y sin compras dentro de la app ni anuncios. Cualquier servicio entre Grupo JIRO y sus agentes se factura bajo su contrato comercial, fuera de la app.',
+  },
+  {
+    q: '¿Qué incluye además de trámites y comisiones?',
+    a: 'Aula Virtual, comunicados, MOVI Store y el asistente Chava; más agenda, mi página web y el centro digital con correo, WhatsApp y chat, según los permisos de tu cuenta.',
+  },
+  {
+    q: '¿Cómo me llegan los avisos de mis trámites?',
+    a: 'Con notificaciones dentro de la app y por los canales que tu oficina tenga habilitados. Cada trámite trae su estatus, su responsable y su fecha promesa, y puedes seguir la conversación ahí mismo.',
+  },
+];
+
+const NAV = [
+  { label: 'Tu oficina', href: '#oficina' },
+  { label: 'Módulos', href: '#modulos' },
+  { label: 'Cotizador', href: '#cotizador' },
+  { label: 'Ecosistema', href: '#ecosistema' },
+];
 
 /* ── Ambiente ─────────────────────────────────────────────────────────────── */
 
@@ -107,9 +262,9 @@ function useRevelar() {
   }, []);
 }
 
-/** `#root` es `height:100vh; overflow:hidden`: sin `public-page` la página NO se
- *  desplaza. En movi.digital la pone `PublicPageClass`, pero la landing también
- *  se monta en beta y en las vistas de diseño. */
+/** `#root` es height:100vh/overflow:hidden: sin `public-page` la página NO se
+ *  desplaza. En movi.digital la pone PublicPageClass; la landing también se monta
+ *  en beta y en las vistas de diseño, así que lo asegura ella misma. */
 function useEntornoLanding() {
   useEffect(() => {
     const raiz = document.getElementById('root');
@@ -153,7 +308,7 @@ function useFocoCursor() {
   }, []);
 }
 
-/* ── Piezas de movimiento ─────────────────────────────────────────────────── */
+/* ── Piezas ───────────────────────────────────────────────────────────────── */
 
 function Reveal({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
   const reduce = useReducedMotion();
@@ -171,32 +326,6 @@ function Linea({ children, className, delay = 0 }: { children: ReactNode; classN
       <span className={`landing-linea-int ${className ?? ''}`} style={reduce ? undefined : { transitionDelay: `${delay}s` }}>
         {children}
       </span>
-    </span>
-  );
-}
-
-function Contador({ valor, sufijo = '', className }: { valor: number; sufijo?: string; className?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const reduce = useReducedMotion();
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (reduce) {
-      el.textContent = `${valor}${sufijo}`;
-      return;
-    }
-    const ctrl = animate(0, valor, {
-      duration: 1.3,
-      ease: EASE,
-      onUpdate: (v) => {
-        el.textContent = `${Math.round(v)}${sufijo}`;
-      },
-    });
-    return () => ctrl.stop();
-  }, [valor, sufijo, reduce]);
-  return (
-    <span ref={ref} className={className}>
-      0{sufijo}
     </span>
   );
 }
@@ -254,295 +383,129 @@ function Flecha() {
   );
 }
 
-/* ── Maquetas de la plataforma (datos del dominio) ────────────────────────── */
-
-const TRAMITES = [
-  { t: 'Emisión · Auto cobertura amplia', folio: 'TR-8821 · Plan anual', estado: 'Póliza emitida', tono: '#12A150' },
-  { t: 'Endoso · Aumento de suma asegurada', folio: 'TR-8822 · Flotillas', estado: 'En revisión de operaciones', tono: '#C2760A' },
-  { t: 'Cotización · Gastos médicos mayores', folio: 'TR-8823 · Plan familiar', estado: 'Cotización lista', tono: '#0E23E2' },
-];
-
-const AVISO = { cliente: 'María Elena Torres', ramo: 'Seguro de auto', hora: '09:41' };
-
-function MockTramites() {
-  const [vivo, setVivo] = useState(0);
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const id = setInterval(() => setVivo((v) => (v + 1) % TRAMITES.length), 2600);
-    return () => clearInterval(id);
-  }, []);
-
+/** Marco de teléfono con la pantalla REAL de la app dentro. */
+function Telefono({ pantalla, className, brillo = true }: { pantalla: number; className?: string; brillo?: boolean }) {
+  const p = PANTALLAS[pantalla];
   return (
-    <div className={`overflow-hidden rounded-[22px] border border-[#E6E6E1] bg-white ${SOMBRA_PANEL}`}>
-      <div className="flex items-center gap-[9px] border-b border-[#EEEEE9] bg-[#FAFAF8] px-[18px] py-3.5">
-        <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
-        <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
-        <span className="ml-2 hidden text-[12.5px] text-[#6C7280] sm:inline">movi.digital · Mi Oficina Virtual</span>
-        <span className="ml-auto flex items-center gap-[7px] whitespace-nowrap text-[12.5px] text-[#6C7280]">
-          <i className="landing-latido block h-1.5 w-1.5 rounded-full bg-[#12A150]" aria-hidden="true" />
-          En vivo
-        </span>
-      </div>
-
-      <div className="flex items-baseline gap-3 px-5 pb-1.5 pt-5">
-        <p className="text-[15.5px] font-medium tracking-[-0.01em] text-[#0B0F1A]">Mesa de Control de Trámites</p>
-        <span className="ml-auto text-[13px] tabular-nums text-[#6C7280]">
-          <Contador valor={14} /> en curso
-        </span>
-      </div>
-
-      <ul>
-        {TRAMITES.map((f, i) => (
-          <li
-            key={f.folio}
-            className={`grid grid-cols-1 gap-y-1 border-t border-[#EEEEE9] px-5 py-[17px] transition-colors duration-700 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-[18px] ${vivo === i ? 'bg-[#EDF0FF]' : 'bg-white'}`}
-          >
-            <div>
-              <p className="text-[15px] font-medium tracking-[-0.008em] text-[#0B0F1A]">{f.t}</p>
-              <p className="mt-1 text-[13px] tabular-nums text-[#6C7280]">Folio {f.folio}</p>
-            </div>
-            <span className="flex items-center gap-[7px] pt-[3px] text-[12.5px] text-[#4A5060] sm:whitespace-nowrap">
-              <i className="block h-1.5 w-1.5 rounded-full" style={{ background: f.tono }} aria-hidden="true" />
-              {f.estado}
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      <div className="flex items-center gap-2.5 border-t border-[#EEEEE9] px-5 pb-5 pt-4 text-[12.5px] text-[#6C7280]">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-          <path d="M7 1v12M1 7h12" stroke="#0E23E2" strokeWidth="1.3" />
-        </svg>
-        Avisos automáticos por WhatsApp y correo en cada cambio de estado
-      </div>
-    </div>
-  );
-}
-
-const CARTERA = [
-  { n: 'María Elena Torres', r: 'Auto · GNP', v: 'Renueva 14 feb', tono: '#12A150' },
-  { n: 'Jorge Amaya Ruiz', r: 'Vida y ahorro · Zurich', v: 'Renueva 02 mar', tono: '#C2760A' },
-  { n: 'Flotillas Altamirano', r: '5 unidades · Quálitas', v: 'Endoso en curso', tono: '#0E23E2' },
-  { n: 'Lucía Ferrer Nava', r: 'Gastos médicos · Bupa', v: 'Cita 19 feb', tono: '#6C7280' },
-];
-
-function MockCRM() {
-  return (
-    <div className={`overflow-hidden rounded-[22px] border border-[#E6E6E1] bg-white ${SOMBRA_PANEL}`}>
-      <div className="flex items-center gap-3 border-b border-[#EEEEE9] bg-[#FAFAF8] px-[18px] py-3.5">
-        <span className="text-[12.5px] text-[#6C7280]">Mi CRM · cartera</span>
-        <span className="ml-auto flex items-center gap-2 text-[12.5px] text-[#6C7280]">
-          <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
-            <circle cx="6.5" cy="6.5" r="5" stroke="#6C7280" strokeWidth="1.2" />
-            <path d="M9.5 9.5l2 2" stroke="#6C7280" strokeWidth="1.2" />
-          </svg>
-          Buscar cliente
-        </span>
-      </div>
-      <ul>
-        {CARTERA.map((c) => (
-          <li key={c.n} className="flex items-center gap-3.5 border-b border-[#EEEEE9] px-[18px] py-[15px] transition-colors duration-200 last:border-b-0 hover:bg-[#F7F8FF]">
-            <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-[#EDF0FF] font-display text-[13px] font-medium text-[#0E23E2]">
-              {c.n.slice(0, 1)}
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-[14.5px] font-medium tracking-[-0.01em] text-[#0B0F1A]">{c.n}</p>
-              <p className="truncate text-[12.5px] text-[#6C7280]">{c.r}</p>
-            </div>
-            <span className="ml-auto flex flex-none items-center gap-[7px] text-[12.5px] text-[#4A5060]">
-              <i className="block h-1.5 w-1.5 rounded-full" style={{ background: c.tono }} aria-hidden="true" />
-              {c.v}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-const QUINCENAS = [62, 78, 54, 88, 71, 96, 64, 82];
-const ETIQUETAS_Q = ['Q1 ene', 'Q2 ene', 'Q1 feb', 'Q2 feb', 'Q1 mar', 'Q2 mar', 'Q1 abr', 'Q2 abr'];
-
-function MockProduccion() {
-  const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
-  const [dentro, setDentro] = useState(() => typeof IntersectionObserver === 'undefined');
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(
-      (e) => {
-        if (e[0].isIntersecting) {
-          setDentro(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.3 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  return (
-    <div ref={ref} className={`overflow-hidden rounded-[22px] border border-[#E6E6E1] bg-white ${SOMBRA_PANEL}`}>
-      <div className="border-b border-[#EEEEE9] bg-[#FAFAF8] px-[18px] py-3.5 text-[13px] text-[#6C7280]">
-        Central de Producción · comisiones por quincena
-      </div>
-      <div className="flex flex-wrap items-baseline gap-x-3 px-5 pt-5">
-        <p className="font-display text-[clamp(1.6rem,3vw,2.2rem)] font-medium tabular-nums tracking-[-0.03em] text-[#0B0F1A]">
-          $<Contador valor={34280} />
-        </p>
-        <span className="text-[13px] text-[#6C7280]">MXN pagados este año · cifra de ejemplo</span>
-      </div>
-      <div className="flex h-[168px] items-end gap-[6px] px-5 pb-4 pt-6" aria-hidden="true">
-        {QUINCENAS.map((v, i) => (
-          <div key={ETIQUETAS_Q[i]} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-            <motion.span
-              className="block w-full rounded-t-[5px] bg-[#0E23E2]"
-              initial={false}
-              animate={reduce ? { height: `${v}%` } : { height: dentro ? `${v}%` : '4%' }}
-              transition={{ duration: 0.8, delay: i * 0.06, ease: EASE }}
-              style={{ minHeight: 6 }}
-            />
-            <span className="whitespace-nowrap text-[10.5px] tabular-nums text-[#6C7280]">{ETIQUETAS_Q[i].split(' ')[0]}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function MockAviso() {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div
-      className="w-full max-w-[330px] rounded-2xl border border-[#E6E6E1] bg-white p-4 shadow-[0_18px_50px_-24px_rgba(11,15,26,0.5)]"
-      initial={false}
-      animate={reduce ? { opacity: 1, y: 0 } : { opacity: [0, 1, 1], y: [14, 0, 0] }}
-      transition={{ duration: 1.1, times: [0, 0.35, 1], delay: 0.8, ease: EASE }}
+    <div
+      className={`relative rounded-[2.6rem] border border-[#E2E2DC] bg-[#0B0F1A] p-[7px] shadow-[0_2px_4px_rgba(11,15,26,0.06),0_40px_80px_-40px_rgba(11,15,26,0.55)] ${className ?? ''}`}
     >
-      <div className="flex items-center gap-2.5">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-[#12A150]/15 text-[#12A150]">
-          <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
-            <rect x="1.6" y="3" width="11.8" height="9" rx="2" stroke="currentColor" strokeWidth="1.3" />
-            <path d="M2.4 4.2l5.1 3.6 5.1-3.6" stroke="currentColor" strokeWidth="1.3" />
-          </svg>
-        </span>
-        <div>
-          <p className="text-[13.5px] font-medium text-[#0B0F1A]">Aviso por WhatsApp</p>
-          <p className="text-[12px] text-[#6C7280]">{AVISO.hora} · automático</p>
-        </div>
+      <div className="relative overflow-hidden rounded-[2.1rem] bg-white">
+        <img src={p.src} alt={p.alt} width={810} height={1352} className="block h-auto w-full" loading="lazy" decoding="async" />
+        {brillo && (
+          <span
+            aria-hidden="true"
+            className="landing-brillo pointer-events-none absolute inset-y-0 -left-1/3 w-1/3"
+            style={{ background: 'linear-gradient(100deg, transparent, rgba(255,255,255,0.5), transparent)' }}
+          />
+        )}
       </div>
-      <p className="mt-3 text-[13.5px] leading-[1.45] text-[#4A5060]">
-        <b className="font-medium text-[#0B0F1A]">{AVISO.cliente}</b> cotizó un {AVISO.ramo.toLowerCase()} en tu página. Entró a tu CRM.
-      </p>
-      <div className="mt-3 flex items-center gap-2 border-t border-[#EEEEE9] pt-3 text-[12.5px] text-[#0E23E2]">
-        Ver el prospecto <FlechaSalida />
-      </div>
-    </motion.div>
+    </div>
   );
 }
 
-const RAMOS_WEB = ['Seguro de auto', 'Hogar / casa', 'Vida y ahorro'];
+/** Carrusel de pantallas reales: avanza solo, con barra de progreso y puntos. */
+function Carrusel({ activa, setActiva }: { activa: number; setActiva: (n: number) => void }) {
+  const reduce = useReducedMotion();
+  const [pausado, setPausado] = useState(false);
 
-function MockWeb() {
+  useEffect(() => {
+    if (reduce || pausado) return;
+    const id = setInterval(() => setActiva((activa + 1) % PANTALLAS.length), 4600);
+    return () => clearInterval(id);
+  }, [activa, pausado, reduce, setActiva]);
+
+  const p = PANTALLAS[activa];
+
   return (
-    <div className={`overflow-hidden rounded-[22px] border border-[#E6E6E1] bg-white ${SOMBRA_PANEL}`}>
-      <div className="flex items-center gap-[9px] border-b border-[#EEEEE9] bg-[#FAFAF8] px-[18px] py-3 text-[12.5px] text-[#6C7280]">
-        <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
-        <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
-        <svg className="ml-1" width="11" height="13" viewBox="0 0 11 13" fill="none" aria-hidden="true">
-          <rect x="1" y="5.4" width="9" height="6.6" rx="1.4" stroke="#6C7280" />
-          <path d="M3.2 5.4V3.6a2.3 2.3 0 014.6 0v1.8" stroke="#6C7280" />
-        </svg>
-        agentedeseguros.website/maria-torres
-      </div>
-      <div className="p-[clamp(22px,3vw,34px)]">
-        <p className="text-[12.5px] text-[#6C7280]">Asesor de seguros certificado</p>
-        <h3 className="mt-2.5 font-display text-[clamp(1.4rem,2.4vw,1.95rem)] font-medium tracking-[-0.038em] text-[#0B0F1A]">
-          María Elena Torres
-        </h3>
-        <p className="mt-2 max-w-[42ch] text-[14.5px] text-[#4A5060]">
-          Asesoría en seguros de auto, hogar, vida y gastos médicos, respaldada por Grupo JIRO.
-        </p>
-        <div className="mt-5">
-          {RAMOS_WEB.map((ramo) => (
-            <div key={ramo} className="flex items-center justify-between gap-3 border-t border-[#EEEEE9] py-3 text-[14.5px] text-[#0B0F1A]">
-              <span>{ramo}</span>
-              <span className="text-[12.5px] font-medium text-[#0E23E2]">Cotizar</span>
-            </div>
+    <div
+      className="grid items-center gap-[clamp(28px,4vw,64px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.86fr)]"
+      onMouseEnter={() => setPausado(true)}
+      onMouseLeave={() => setPausado(false)}
+    >
+      <div className="order-2 lg:order-1">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={p.clave}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.4, ease: EASE }}
+          >
+            <p className="text-[13px] font-medium text-[#0E23E2]">{String(activa + 1).padStart(2, '0')} / 05</p>
+            <h3 className={`mt-3 ${H3} text-[clamp(1.4rem,2.6vw,2.1rem)]`}>{p.titulo}</h3>
+            <p className={`mt-3 ${LEAD}`}>{p.bajada}</p>
+          </motion.div>
+        </AnimatePresence>
+
+        <div className="mt-7 flex items-center gap-2" role="tablist" aria-label="Pantallas de la app">
+          {PANTALLAS.map((s, i) => (
+            <button
+              key={s.clave}
+              type="button"
+              role="tab"
+              aria-selected={i === activa}
+              aria-label={s.titulo}
+              onClick={() => setActiva(i)}
+              className={`h-1.5 rounded-full transition-all duration-500 ${i === activa ? 'w-10 bg-[#0E23E2]' : 'w-4 bg-[#D6DAE6] hover:bg-[#B9C2DA]'} ${FOCUS}`}
+            />
           ))}
         </div>
       </div>
+
+      <div className="relative order-1 flex justify-center lg:order-2 [perspective:1500px]">
+        <div aria-hidden="true" className="landing-flota absolute -left-2 top-8 hidden h-12 w-12 place-items-center rounded-2xl border border-[#D8DEFA] bg-white/85 shadow-[0_16px_40px_-20px_rgba(14,35,226,0.6)] backdrop-blur-sm sm:grid" >
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.4" stroke="#0E23E2" strokeWidth="1.4" /><path d="M10 5.8v4.4l3 2" stroke="#0E23E2" strokeWidth="1.4" strokeLinecap="round" /></svg>
+        </div>
+        <div aria-hidden="true" className="landing-flota-2 absolute -right-1 bottom-10 hidden h-12 w-12 place-items-center rounded-full border border-[#D8DEFA] bg-white/85 shadow-[0_16px_40px_-20px_rgba(14,35,226,0.6)] backdrop-blur-sm sm:grid">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 12l7-8 7 8v5H3v-5z" stroke="#0E23E2" strokeWidth="1.4" strokeLinejoin="round" /></svg>
+        </div>
+        <motion.div
+          animate={reduce ? undefined : { rotateY: [-5, 5, -5] }}
+          transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
+          className="w-full max-w-[290px] sm:max-w-[320px]"
+        >
+          <Telefono pantalla={activa} />
+        </motion.div>
+      </div>
     </div>
   );
 }
 
-const POLIZAS_WALLET = [
-  ['Auto · GNP', 'Vigente · 14 feb 27'],
-  ['Vida y ahorro · Zurich', 'Vigente · 02 mar 27'],
-  ['Gastos médicos · Bupa', 'Recibo por pagar'],
-];
-
-function MockSeguwallet() {
+/** Marquesina infinita reutilizable. */
+function Marquesina({
+  items,
+  className,
+  duracion = 38,
+  logos = false,
+}: {
+  items: { texto?: string; src?: string; alt?: string }[];
+  className: string;
+  duracion?: number;
+  logos?: boolean;
+}) {
   return (
-    <div className="mx-auto w-full max-w-[262px] rounded-[34px] border border-[#E6E6E1] bg-white p-3 shadow-[0_1px_2px_rgba(11,15,26,0.05),0_30px_60px_-32px_rgba(11,15,26,0.5)]">
-      <div className="overflow-hidden rounded-[26px] bg-[#0B0F1A]">
-        <div className="flex items-center justify-between px-4 pb-3 pt-4 text-[11px] text-white/60">
-          <span>Seguwallet</span>
-          <span className="tabular-nums">9:41</span>
-        </div>
-        <div className="px-4">
-          <p className="text-[13px] text-white/60">Tus pólizas</p>
-          <div className="mt-3 space-y-2.5">
-            {POLIZAS_WALLET.map(([t, s]) => (
-              <div key={t} className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
-                <p className="text-[13px] font-medium text-white">{t}</p>
-                <p className="mt-0.5 text-[11.5px] text-white/55">{s}</p>
-              </div>
+    <div className={`landing-marquesina relative overflow-hidden ${className}`}>
+      <div className="landing-marquesina-track flex w-max items-center" style={{ animationDuration: `${duracion}s` }}>
+        {[0, 1].map((copia) => (
+          <div key={copia} className="flex items-center" aria-hidden={copia === 1}>
+            {items.map((it, i) => (
+              <span key={`${copia}-${i}`} className="flex items-center whitespace-nowrap">
+                {logos ? (
+                  <img
+                    src={it.src}
+                    alt={it.alt ?? ''}
+                    loading="lazy"
+                    className="mx-7 h-8 w-auto max-w-[120px] object-contain opacity-80 transition-opacity duration-300 hover:opacity-100"
+                  />
+                ) : (
+                  <span className="px-6 font-display text-[clamp(1rem,1.9vw,1.5rem)] font-medium tracking-[-0.02em] text-white">
+                    {it.texto}
+                  </span>
+                )}
+                <span className={`h-1.5 w-1.5 flex-none rounded-full ${logos ? 'bg-[#D6DAE6]' : 'bg-[rgba(255,255,255,0.55)]'}`} />
+              </span>
             ))}
-          </div>
-          <div className="mt-3 rounded-xl bg-[#0E23E2] px-3.5 py-3 text-center text-[12.5px] font-medium text-white">
-            Reportar siniestro
-          </div>
-          <p className="pb-5 pt-3 text-center text-[10.5px] text-white/45">Acceso con OTP por WhatsApp</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const AVANCE_CURSOS: [string, number][] = [
-  ['Simulador Cédula A · CNSF', 78],
-  ['Certificación con aseguradora', 45],
-  ['Diplomado UTEL · módulo 2', 12],
-];
-
-function MockEducation() {
-  return (
-    <div className="overflow-hidden rounded-[18px] border border-[#D8DEFA] bg-white">
-      <div className="flex items-center gap-3 border-b border-[#EEEEE9] px-[18px] py-3 text-[12.5px] text-[#6C7280]">
-        <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
-        <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
-        Campus virtual · mi avance
-      </div>
-      <div className="p-[18px]">
-        {AVANCE_CURSOS.map(([t, valor], i) => (
-          <div key={t} className="border-t border-[#EEEEE9] py-3 first:border-t-0 first:pt-0">
-            <div className="flex items-baseline justify-between gap-3 text-[14px]">
-              <span className="text-[#0B0F1A]">{t}</span>
-              <span className="tabular-nums text-[#0E23E2]">{valor}%</span>
-            </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#EDF0FF]">
-              <motion.span
-                className="block h-full rounded-full bg-[#0E23E2]"
-                initial={false}
-                animate={{ width: `${valor}%` }}
-                transition={{ duration: 1, delay: i * 0.1, ease: EASE }}
-              />
-            </div>
           </div>
         ))}
       </div>
@@ -550,42 +513,33 @@ function MockEducation() {
   );
 }
 
-/* ── Ilustración propia: el recorrido de un trámite ───────────────────────── */
-
-const FLUJO = [
-  { t: 'El cliente cotiza', d: 'En tu página o con tu enlace', icono: 'cotiza' },
-  { t: 'Mesa de Operaciones', d: 'Grupo JIRO revisa y emite', icono: 'mesa' },
-  { t: 'Póliza emitida', d: 'Con endosos y cancelaciones', icono: 'poliza' },
-  { t: 'Comisión registrada', d: 'En tu Central de Producción', icono: 'comision' },
-];
-
-function IconoFlujo({ tipo }: { tipo: string }) {
-  const clases = 'h-6 w-6';
+function GlifoFlujo({ tipo }: { tipo: string }) {
+  const c = 'h-6 w-6';
   if (tipo === 'cotiza')
     return (
-      <svg className={clases} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <svg className={c} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 6h16M4 12h10M4 18h7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        <circle cx="18" cy="17" r="3.2" stroke="currentColor" strokeWidth="1.4" />
+      </svg>
+    );
+  if (tipo === 'tramite')
+    return (
+      <svg className={c} viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect x="4" y="3" width="16" height="18" rx="2.5" stroke="currentColor" strokeWidth="1.4" />
         <path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
       </svg>
     );
-  if (tipo === 'mesa')
+  if (tipo === 'colabora')
     return (
-      <svg className={clases} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M3 9l9-5 9 5v3H3V9z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M6 12v7M12 12v7M18 12v7M4 21h16" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
-    );
-  if (tipo === 'poliza')
-    return (
-      <svg className={clases} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 3l7 3v5.5c0 4.2-2.9 7.6-7 9.5-4.1-1.9-7-5.3-7-9.5V6l7-3z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M9 12l2.2 2.2L15.5 10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <svg className={c} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 5h13a2 2 0 012 2v7a2 2 0 01-2 2H9l-5 4V7a2 2 0 012-2z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M8 10h7M8 13h4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
       </svg>
     );
   return (
-    <svg className={clases} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg className={c} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M12 7.5v5l3 2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M12 7.5v9M9.5 9.8h4.2M9.5 14.2h4.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   );
 }
@@ -596,7 +550,7 @@ function FlujoIlustracion() {
 
   useEffect(() => {
     if (reduce) return;
-    const id = setInterval(() => setPaso((p) => (p + 1) % (FLUJO.length + 1)), 1100);
+    const id = setInterval(() => setPaso((p) => (p + 1) % (FLUJO.length + 1)), 1300);
     return () => clearInterval(id);
   }, [reduce]);
 
@@ -618,7 +572,7 @@ function FlujoIlustracion() {
           strokeLinecap="round"
           initial={false}
           animate={{ pathLength: alcanzados / FLUJO.length }}
-          transition={{ duration: 0.9, ease: EASE }}
+          transition={{ duration: 1, ease: EASE }}
         />
       </svg>
 
@@ -632,7 +586,7 @@ function FlujoIlustracion() {
                   : 'border-[#D6DAE6] bg-white text-[#6C7280]'
               }`}
             >
-              <IconoFlujo tipo={f.icono} />
+              <GlifoFlujo tipo={f.icono} />
             </span>
             <div className="md:mt-5">
               <p className="text-[15.5px] font-medium tracking-[-0.012em] text-[#0B0F1A]">{f.t}</p>
@@ -655,53 +609,6 @@ export function GrupoJiroLogo({ className = 'h-8 w-auto' }: { className?: string
   return <img src="/logojiro.png" alt="JIRO y Asociados" className={`${className} object-contain`} />;
 }
 
-const MODULOS = [
-  { t: 'Control de Trámites', d: 'Cotizaciones, emisiones, cancelaciones y endosos con asignación directa al equipo de operaciones de Grupo JIRO.' },
-  { t: 'Mi CRM integrado', d: 'Historial de prospectos, clientes y vigencias para asegurar renovaciones y ventas cruzadas.' },
-  { t: 'Central de Producción', d: 'Tus comisiones quincenales, recibos cobrados y bonos, con claridad y exactitud.' },
-  { t: 'Notificaciones en vivo', d: 'Avisos automáticos por WhatsApp y correo a tus clientes cuando su póliza o su recibo cambia de estado.' },
-  { t: 'Tu propia página web', d: 'Sitio profesional con tu nombre y cotizadores integrados que envían los prospectos directo a tu CRM.' },
-  { t: 'Comunicados JIRO', d: 'Circulares oficiales, incentivos y campañas comerciales emitidas directamente por Grupo JIRO.' },
-];
-
-const MARQUESINA = [
-  'Control de trámites',
-  'Notificaciones en vivo',
-  'Mi CRM',
-  'Central de producción',
-  'Mi página web',
-  'Comunicados JIRO',
-  'Seguwallet',
-  'Seguros Education',
-];
-
-const CAPACIDADES = [
-  { t: 'Trámites en línea', d: 'Cotizaciones, emisiones y endosos con seguimiento en vivo.' },
-  { t: 'Avisos automáticos', d: 'WhatsApp y correo a tus clientes en cada cambio de estado.' },
-  { t: 'Cartera 360°', d: 'Prospectos, clientes y vigencias en un solo CRM.' },
-  { t: 'Presencia propia', d: 'Tu sitio web con cotizadores que envían los leads a tu CRM.' },
-];
-
-const PASOS = [
-  ['Elige tu dirección', 'Un slug propio: agentedeseguros.website/tu-nombre.'],
-  ['Selecciona tus ramos', 'Auto, hogar, vida, gastos médicos y más.'],
-  ['Recibe los prospectos', 'Cada cotización entra a tu CRM con aviso inmediato.'],
-];
-
-const PREGUNTAS: { q: string; a: string; conEnlace?: boolean }[] = [
-  { q: '¿Cómo accedo a MOVI Digital / Mi Oficina Virtual?', a: 'Si eres agente activo de Grupo JIRO, tu cuenta ya está habilitada. Ingresa desde', conEnlace: true },
-  { q: '¿Tiene algún costo para los asesores de Grupo JIRO?', a: 'No. MOVI Digital, tu página web personalizada, Seguwallet y Seguros Education son beneficios tecnológicos gratuitos y exclusivos para la fuerza de ventas de Grupo JIRO.' },
-  { q: '¿Cómo obtengo y configuro mi página web personalizada?', a: 'Dentro de tu oficina virtual, entra a «Mi Marca» y «Mi Página Web». Ahí eliges tu slug personalizado (por ejemplo agentedeseguros.website/tu-nombre) y seleccionas tus ramos.' },
-  { q: '¿Cómo recibo las alertas de prospectos y cambios de trámites?', a: 'El sistema está conectado a un gateway automático de WhatsApp y correo. Cuando un cliente cotiza en tu web o un trámite se emite, recibes la notificación de inmediato.' },
-];
-
-const NAV = [
-  { label: 'Módulos', href: '#modulos' },
-  { label: 'Tu página web', href: '#mi-web' },
-  { label: 'Herramientas', href: '#herramientas' },
-  { label: 'Preguntas', href: '#faq' },
-];
-
 const ENLACES_PIE: [string, string][] = [
   ['Ingresar al portal', '/login'],
   ['Seguwallet', 'https://seguwallet.mx'],
@@ -714,6 +621,8 @@ export default function MoviProductLanding() {
   useRevelar();
   useFocoCursor();
   useEntornoLanding();
+
+  const [pantallaCarrusel, setPantallaCarrusel] = useState(0);
   const [moduloActivo, setModuloActivo] = useState(0);
 
   const { scrollYProgress } = useScroll();
@@ -721,26 +630,28 @@ export default function MoviProductLanding() {
 
   const heroRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress: avanceHero } = useScroll({ target: heroRef, offset: ['start end', 'end start'] });
-  const tiltX = useTransform(avanceHero, [0, 0.5, 1], [8, 0, -5]);
-  const tiltY = useTransform(avanceHero, [0, 0.5, 1], [12, 0, -9]);
+  const tiltX = useTransform(avanceHero, [0, 0.5, 1], [7, 0, -5]);
+  const tiltY = useTransform(avanceHero, [0, 0.5, 1], [11, 0, -8]);
   const escala = useTransform(avanceHero, [0, 0.5, 1], [0.97, 1, 0.99]);
 
-  const maqueta = moduloActivo % 3;
+  const modulo = MODULOS[moduloActivo];
 
   return (
     <>
       <Helmet>
-        <title>MOVI Digital · Mi Oficina Virtual | Grupo JIRO</title>
-        <meta name="description" content="MOVI Digital es la plataforma exclusiva de gestión para agentes de seguros de Grupo JIRO. Control de trámites, CRM, comisiones, tu web personalizada y notificaciones." />
-        <meta name="keywords" content="MOVI Digital, Mi Oficina Virtual, Grupo JIRO, agentes de seguros, CRM para agentes, control de tramites, comisiones seguros, Seguwallet, Seguros Education" />
+        <title>MOVI Digital · Tu oficina virtual de seguros | Grupo JIRO</title>
+        <meta
+          name="description"
+          content="MOVI Digital es la oficina virtual de los agentes y colaboradores de la red Grupo JIRO: trámites con seguimiento, comisiones, cotizador y CRM en un solo lugar."
+        />
         <link rel="canonical" href="https://movi.digital/" />
         <meta property="og:type" content="website" />
-        <meta property="og:title" content="MOVI Digital · Mi Oficina Virtual | Grupo JIRO" />
-        <meta property="og:description" content="La plataforma digital concisa y de vanguardia para la red de agentes de Grupo JIRO." />
+        <meta property="og:title" content="MOVI Digital · Tu oficina virtual de seguros" />
+        <meta property="og:description" content="Trámites, comisiones, producción, CRM y cotizaciones de tu oficina de seguros, en tu celular." />
         <meta property="og:url" content="https://movi.digital/" />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="MOVI Digital · Mi Oficina Virtual | Grupo JIRO" />
-        <meta name="twitter:description" content="Gestión comercial y operativa para agentes de seguros." />
+        <meta name="twitter:title" content="MOVI Digital · Tu oficina virtual de seguros" />
+        <meta name="twitter:description" content="La oficina virtual de los agentes y colaboradores de la red Grupo JIRO." />
       </Helmet>
 
       <style>{`
@@ -761,9 +672,11 @@ export default function MoviProductLanding() {
         .landing-flota{animation:landing-flota 7s ease-in-out infinite}
         @keyframes landing-flota{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
         .landing-flota-2{animation:landing-flota 9s ease-in-out infinite reverse}
+        .landing-brillo{animation:landing-brillo 6.5s ease-in-out infinite}
+        @keyframes landing-brillo{0%,62%{transform:translateX(0);opacity:0}68%{opacity:.9}100%{transform:translateX(520%);opacity:0}}
         .landing-foco{background:radial-gradient(520px circle at var(--foco-x,50%) var(--foco-y,30%),rgba(14,35,226,0.09),transparent 62%)}
         @media (prefers-reduced-motion:reduce){
-          .landing-marquesina-track,.landing-aurora,.landing-aurora-2,.landing-reticula,.landing-latido,.landing-flota,.landing-flota-2{animation:none}
+          .landing-marquesina-track,.landing-aurora,.landing-aurora-2,.landing-reticula,.landing-latido,.landing-flota,.landing-flota-2,.landing-brillo{animation:none}
           .landing-foco{display:none}
         }
       `}</style>
@@ -784,7 +697,6 @@ export default function MoviProductLanding() {
               <span className="h-4 w-px bg-[#E1E1DB]" aria-hidden="true" />
               <GrupoJiroLogo className="h-[26px] w-auto" />
             </a>
-
             <nav className="ml-auto hidden items-center gap-[30px] lg:flex" aria-label="Secciones">
               {NAV.map((n) => (
                 <a key={n.href} href={n.href} className={NAV_LINK}>
@@ -792,11 +704,9 @@ export default function MoviProductLanding() {
                 </a>
               ))}
             </nav>
-
             <a href="/login" className={`ml-auto hidden lg:inline-flex ${PILL} px-[18px] py-3`}>
               Ingresar
             </a>
-
             <details className="group relative ml-auto lg:hidden">
               <summary
                 className={`flex cursor-pointer list-none items-center gap-2 rounded-full border border-[#E0E0DA] bg-white px-[18px] py-3 text-[14.5px] font-medium [&::-webkit-details-marker]:hidden ${FOCUS}`}
@@ -807,10 +717,7 @@ export default function MoviProductLanding() {
                   <span className="absolute bottom-0 left-0 h-[1.5px] w-3.5 bg-current transition-transform duration-200 group-open:-translate-y-[3.2px] group-open:-rotate-45" />
                 </span>
               </summary>
-              <nav
-                className="absolute left-0 right-0 top-full grid border-t border-[#E6E6E1] bg-[#F7F7F5] px-[clamp(20px,5vw,64px)] pb-[18px] pt-2"
-                aria-label="Secciones"
-              >
+              <nav className="absolute left-0 right-0 top-full grid border-t border-[#E6E6E1] bg-[#F7F7F5] px-[clamp(20px,5vw,64px)] pb-[18px] pt-2" aria-label="Secciones">
                 {NAV.map((n) => (
                   <a key={n.href} href={n.href} className={`border-b border-[#EEEEE9] py-3.5 text-[16px] font-medium ${FOCUS}`}>
                     {n.label}
@@ -825,31 +732,23 @@ export default function MoviProductLanding() {
         </header>
 
         <main className="relative z-10">
-          {/* ── Hero ─────────────────────────────────────────────────────── */}
+          {/* ── Hero: teléfono real + datos reales de la app ─────────────── */}
           <section id="inicio" className="relative overflow-hidden pb-[clamp(56px,7vw,96px)] pt-[clamp(44px,6vw,92px)]">
             <div aria-hidden="true" className="landing-reticula pointer-events-none absolute -inset-24 opacity-80" style={RETICULA} />
-            <div
-              aria-hidden="true"
-              className="landing-aurora pointer-events-none absolute -left-40 top-[-16rem] h-[42rem] w-[42rem] rounded-full blur-[120px]"
-              style={{ background: 'radial-gradient(closest-side, rgba(14,35,226,0.16), transparent 70%)' }}
-            />
-            <div
-              aria-hidden="true"
-              className="landing-aurora-2 pointer-events-none absolute -right-32 top-40 h-[34rem] w-[34rem] rounded-full blur-[130px]"
-              style={{ background: 'radial-gradient(closest-side, rgba(123,144,255,0.22), transparent 70%)' }}
-            />
+            <div aria-hidden="true" className="landing-aurora pointer-events-none absolute -left-40 top-[-16rem] h-[42rem] w-[42rem] rounded-full blur-[120px]" style={{ background: 'radial-gradient(closest-side, rgba(14,35,226,0.16), transparent 70%)' }} />
+            <div aria-hidden="true" className="landing-aurora-2 pointer-events-none absolute -right-32 top-40 h-[34rem] w-[34rem] rounded-full blur-[130px]" style={{ background: 'radial-gradient(closest-side, rgba(123,144,255,0.22), transparent 70%)' }} />
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 mix-blend-multiply" style={{ ...GRANO, opacity: 0.28 }} />
 
-            <div className={`${WRAP} relative grid items-center gap-[clamp(36px,5vw,84px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)]`}>
+            <div className={`${WRAP} relative grid items-center gap-[clamp(36px,5vw,84px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)]`}>
               <div>
                 <Reveal>
                   <span className="inline-flex items-center gap-2.5 rounded-full border border-[#D8DEFA] bg-white px-3.5 py-2 text-[13px] font-medium text-[#2A3AA8] shadow-[0_1px_2px_rgba(11,15,26,0.04)]">
                     <i className="landing-latido block h-1.5 w-1.5 rounded-full bg-[#0E23E2]" aria-hidden="true" />
-                    Plataforma oficial de Grupo JIRO
+                    Oficina virtual de la red Grupo JIRO
                   </span>
                 </Reveal>
 
-                <h1 className="mt-7 font-display text-[clamp(2.6rem,6.3vw,5.1rem)] font-medium leading-[0.98] tracking-[-0.045em] text-[#0B0F1A]">
+                <h1 className="mt-7 font-display text-[clamp(2.6rem,6.3vw,5rem)] font-medium leading-[0.98] tracking-[-0.045em] text-[#0B0F1A]">
                   <Linea>Toda tu operación</Linea>
                   <Linea delay={0.08}>de seguros,</Linea>
                   <Linea delay={0.16}>en un solo lugar.</Linea>
@@ -857,7 +756,8 @@ export default function MoviProductLanding() {
 
                 <Reveal delay={0.2}>
                   <p className={`mt-[26px] ${LEAD}`}>
-                    Controla tus trámites en vivo, atiende prospectos en tu CRM, consulta tus comisiones y haz crecer tu cartera con tu propia página web profesional.
+                    Trámites, comisiones, producción, CRM y cotizaciones de tu oficina de seguros, ahora en tu celular y
+                    con avisos al instante.
                   </p>
                 </Reveal>
 
@@ -866,90 +766,68 @@ export default function MoviProductLanding() {
                     <Magnetico href="/login" className={PILL}>
                       Ingresar a mi oficina <Flecha />
                     </Magnetico>
-                    <Magnetico href="https://agentedeseguros.website/ejemplo" externo className={PILL_FANTASMA}>
-                      Ver una página de agente <FlechaSalida />
+                    <Magnetico href="#oficina" className={PILL_FANTASMA}>
+                      Ver la app por dentro
                     </Magnetico>
                   </div>
                 </Reveal>
 
                 <Reveal delay={0.32}>
-                  <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-[#E6E6E1] pt-6 text-[13.5px] text-[#6C7280]">
-                    <span className="flex items-center gap-2">
-                      <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
-                        <circle cx="7.5" cy="7.5" r="6.5" stroke="#12A150" strokeWidth="1.3" />
-                        <path d="M4.6 7.6l2 2 3.8-4" stroke="#12A150" strokeWidth="1.4" strokeLinecap="round" />
-                      </svg>
-                      Emisión en línea
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
-                        <circle cx="7.5" cy="7.5" r="6.5" stroke="#0E23E2" strokeWidth="1.3" />
-                        <path d="M7.5 4.5v3.4l2.2 1.6" stroke="#0E23E2" strokeWidth="1.4" strokeLinecap="round" />
-                      </svg>
-                      Avisos en tiempo real
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <svg width="15" height="15" viewBox="0 0 15 15" fill="none" aria-hidden="true">
-                        <rect x="1.6" y="3.4" width="11.8" height="8.6" rx="2" stroke="#0E23E2" strokeWidth="1.3" />
-                        <path d="M2.4 4.4l5.1 3.6 5.1-3.6" stroke="#0E23E2" strokeWidth="1.3" />
-                      </svg>
-                      Correo y WhatsApp
-                    </span>
-                  </div>
+                  <dl className="mt-10 grid gap-6 border-t border-[#E6E6E1] pt-6 sm:grid-cols-3">
+                    <div>
+                      <dt className="text-[12.5px] text-[#6C7280]">Mi producción</dt>
+                      <dd className="mt-1 font-display text-[1.25rem] font-medium tabular-nums text-[#0B0F1A]">$1,284,500</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[12.5px] text-[#6C7280]">Meta anual</dt>
+                      <dd className="mt-1 font-display text-[1.25rem] font-medium tabular-nums text-[#0B0F1A]">78%</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[12.5px] text-[#6C7280]">Trámites activos</dt>
+                      <dd className="mt-1 font-display text-[1.25rem] font-medium tabular-nums text-[#0B0F1A]">12</dd>
+                    </div>
+                  </dl>
+                </Reveal>
+                <Reveal delay={0.36}>
+                  <p className="mt-3 text-[12.5px] text-[#6C7280]">Datos tal como se ven en la app (cuenta de ejemplo).</p>
                 </Reveal>
               </div>
 
-              {/* Maqueta con inclinación + aviso flotante */}
-              <div ref={heroRef} className="relative">
+              <div ref={heroRef} className="relative [perspective:1500px]">
                 <Reveal delay={0.1}>
-                  <motion.div style={reduce ? undefined : { rotateX: tiltX, rotateY: tiltY, scale: escala, transformStyle: 'preserve-3d' }}>
-                    <MockTramites />
+                  <motion.div style={reduce ? undefined : { rotateX: tiltX, rotateY: tiltY, scale: escala, transformStyle: 'preserve-3d' }} className="mx-auto w-full max-w-[300px]">
+                    <Telefono pantalla={0} />
                   </motion.div>
                 </Reveal>
-                <div className="pointer-events-none absolute -left-2 -bottom-16 hidden sm:block lg:-left-12 lg:-bottom-20">
-                  <MockAviso />
+                <div aria-hidden="true" className="landing-flota absolute -left-1 top-10 hidden h-14 w-14 place-items-center rounded-2xl border border-[#D8DEFA] bg-white/85 shadow-[0_16px_40px_-20px_rgba(14,35,226,0.6)] backdrop-blur-sm sm:grid">
+                  <svg width="22" height="22" viewBox="0 0 22 22" fill="none"><path d="M4 7h14M4 11h9M4 15h6" stroke="#0E23E2" strokeWidth="1.4" strokeLinecap="round" /><circle cx="16.5" cy="16" r="3" stroke="#0E23E2" strokeWidth="1.4" /></svg>
                 </div>
-                <div
-                  aria-hidden="true"
-                  className="landing-flota pointer-events-none absolute -right-9 -top-8 hidden h-14 w-14 place-items-center rounded-2xl border border-[#D8DEFA] bg-white/80 shadow-[0_16px_40px_-20px_rgba(14,35,226,0.6)] backdrop-blur-sm lg:grid"
-                >
-                  <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
-                    <path d="M3 13l8-9 8 9v6H3v-6z" stroke="#0E23E2" strokeWidth="1.4" strokeLinejoin="round" />
-                  </svg>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="landing-flota-2 pointer-events-none absolute -left-6 top-16 hidden h-11 w-11 place-items-center rounded-full border border-[#D8DEFA] bg-white/80 shadow-[0_16px_40px_-20px_rgba(14,35,226,0.6)] backdrop-blur-sm lg:grid"
-                >
-                  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                    <circle cx="9" cy="9" r="6.5" stroke="#0E23E2" strokeWidth="1.4" />
-                    <path d="M9 5.6v3.6l2.4 1.8" stroke="#0E23E2" strokeWidth="1.4" strokeLinecap="round" />
-                  </svg>
+                <div aria-hidden="true" className="landing-flota-2 absolute -right-2 bottom-14 hidden h-12 w-12 place-items-center rounded-full border border-[#D8DEFA] bg-white/85 shadow-[0_16px_40px_-20px_rgba(14,35,226,0.6)] backdrop-blur-sm sm:grid">
+                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7.4" stroke="#0E23E2" strokeWidth="1.4" /><path d="M10 5.8v4.4l3 2" stroke="#0E23E2" strokeWidth="1.4" strokeLinecap="round" /></svg>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* ── Marquesina (banda azul) ──────────────────────────────────── */}
-          <div className="landing-marquesina relative overflow-hidden bg-[#0E23E2] py-5">
-            <div className="landing-marquesina-track flex w-max items-center">
-              {[0, 1].map((copia) => (
-                <div key={copia} className="flex items-center" aria-hidden={copia === 1}>
-                  {MARQUESINA.map((m) => (
-                    <span key={`${copia}-${m}`} className="flex items-center whitespace-nowrap">
-                      <span className="px-6 font-display text-[clamp(1rem,1.9vw,1.5rem)] font-medium tracking-[-0.02em] text-white">{m}</span>
-                      <span className="h-1.5 w-1.5 flex-none rounded-full bg-[rgba(255,255,255,0.55)]" />
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
+          {/* ── Marquesina de módulos (banda azul) ───────────────────────── */}
+          <Marquesina
+            className="border-y border-[#E1E1DB] bg-[#0E23E2] py-5"
+            items={[
+              'Trámites con seguimiento',
+              'Comisiones por aseguradora',
+              'Multicotizador',
+              'CRM y cartera',
+              'Producción y metas',
+              'Aula Virtual',
+              'MOVI Store',
+              'Asistente Chava',
+            ].map((t) => ({ texto: t }))}
+          />
 
-          {/* ── Capacidades ──────────────────────────────────────────────── */}
+          {/* ── Pilares reales (ficha de tienda) ─────────────────────────── */}
           <div className="py-[clamp(56px,7vw,88px)]">
             <div className={`${WRAP} grid gap-x-[clamp(20px,4vw,56px)] gap-y-9 sm:grid-cols-2 lg:grid-cols-4`}>
-              {CAPACIDADES.map((c, i) => (
+              {PILARES.map((c, i) => (
                 <Reveal key={c.t} delay={i * 0.06}>
                   <div className="border-t border-[#E1E1DB] pt-6 transition-colors duration-300 hover:border-[#0E23E2]">
                     <p className="text-[14.5px] font-medium tracking-[-0.01em] text-[#0B0F1A]">{c.t}</p>
@@ -960,49 +838,48 @@ export default function MoviProductLanding() {
             </div>
           </div>
 
-          {/* ── Cómo funciona (banda de color + ilustración propia) ──────── */}
-          <section className="border-y border-[#E1E1DB] bg-[#EDF0FF]">
+          {/* ── La app por dentro: capturas REALES de tienda ─────────────── */}
+          <section id="oficina" className="border-y border-[#E1E1DB] bg-[#EDF0FF]">
             <div className={`${WRAP} ${SECCION}`}>
-              <div className="mb-[clamp(40px,5vw,64px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
+              <div className="mb-[clamp(36px,5vw,60px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
                 <Reveal>
                   <h2 className={H2}>
-                    <Linea>De la cotización</Linea>
-                    <Linea delay={0.08}>a tu comisión, sin</Linea>
-                    <Linea delay={0.16}>perseguir a nadie</Linea>
+                    <Linea>Así se ve tu oficina</Linea>
+                    <Linea delay={0.08}>en el celular</Linea>
                   </h2>
                 </Reveal>
                 <Reveal delay={0.08}>
                   <p className={ENT}>
-                    Un trámite recorre cuatro pasos y en cada uno la plataforma avisa, registra y respalda. Tú ves el estado en tu oficina virtual; tu cliente recibe el aviso por WhatsApp.
+                    Pantallas de la app publicada en App Store y Google Play. Pasa el cursor sobre el carrusel para
+                    detenerlo, o toca los puntos para moverte entre pantallas.
                   </p>
                 </Reveal>
               </div>
               <Reveal delay={0.1}>
-                <FlujoIlustracion />
+                <Carrusel activa={pantallaCarrusel} setActiva={setPantallaCarrusel} />
               </Reveal>
             </div>
           </section>
 
-          {/* ── 01 · Módulos (la maqueta cambia al pasar el cursor) ──────── */}
+          {/* ── Módulos: al pasar el cursor cambia la pantalla real ──────── */}
           <section id="modulos" className={SECCION}>
             <div className={WRAP}>
-              <div className="mb-[clamp(40px,5vw,64px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
+              <div className="mb-[clamp(36px,5vw,60px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
                 <Reveal>
                   <p className={`mb-[18px] ${IDX}`}>01</p>
                   <h2 className={H2}>
-                    <Linea>Todo lo que haces en el</Linea>
-                    <Linea delay={0.08}>día, resuelto en tu</Linea>
-                    <Linea delay={0.16}>oficina virtual</Linea>
+                    <Linea>Lo que resuelves</Linea>
+                    <Linea delay={0.08}>todos los días</Linea>
                   </h2>
                 </Reveal>
                 <Reveal delay={0.08}>
                   <p className={ENT}>
-                    La fuerza comercial y operativa de Grupo JIRO concentrada en un solo lugar, sin hojas de cálculo paralelas ni trámites que se pierden en el camino. Pasa el cursor por cada módulo para ver su pantalla.
+                    Cada módulo con su pantalla de verdad. Pasa el cursor —o toca— para ver la que corresponde.
                   </p>
                 </Reveal>
               </div>
 
-              <div className="grid gap-[clamp(28px,4vw,64px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)] lg:items-start">
+              <div className="grid gap-[clamp(28px,4vw,64px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] lg:items-start">
                 <div className="border-t border-[#E1E1DB]">
                   {MODULOS.map((m, i) => (
                     <Reveal key={m.t} delay={i * 0.04}>
@@ -1012,23 +889,15 @@ export default function MoviProductLanding() {
                         onFocus={() => setModuloActivo(i)}
                         onClick={() => setModuloActivo(i)}
                         aria-pressed={moduloActivo === i}
-                        className={`group/mod grid w-full grid-cols-[44px_minmax(0,1fr)] items-baseline gap-x-4 border-b border-[#E8E8E3] py-[22px] text-left transition-colors duration-300 lg:grid-cols-[56px_minmax(0,1fr)] lg:gap-x-6 ${
+                        className={`grid w-full grid-cols-[44px_minmax(0,1fr)] items-baseline gap-x-4 border-b border-[#E8E8E3] py-[22px] text-left transition-colors duration-300 lg:grid-cols-[56px_minmax(0,1fr)] lg:gap-x-6 ${
                           moduloActivo === i ? 'bg-[#EDF0FF]' : 'hover:bg-[#FAFAF8]'
                         }`}
                       >
-                        <span
-                          className={`font-display text-[clamp(1.2rem,2vw,1.6rem)] tabular-nums leading-none transition-colors duration-300 ${
-                            moduloActivo === i ? 'text-[#0E23E2]' : 'text-[#C9C9C1]'
-                          }`}
-                        >
+                        <span className={`font-display text-[clamp(1.2rem,2vw,1.6rem)] tabular-nums leading-none transition-colors duration-300 ${moduloActivo === i ? 'text-[#0E23E2]' : 'text-[#C9C9C1]'}`}>
                           {String(i + 1).padStart(2, '0')}
                         </span>
                         <span className="block">
-                          <span
-                            className={`block text-[clamp(1.05rem,1.5vw,1.25rem)] font-medium tracking-[-0.02em] transition-colors duration-300 ${
-                              moduloActivo === i ? 'text-[#0E23E2]' : 'text-[#0B0F1A]'
-                            }`}
-                          >
+                          <span className={`block text-[clamp(1.05rem,1.5vw,1.25rem)] font-medium tracking-[-0.02em] transition-colors duration-300 ${moduloActivo === i ? 'text-[#0E23E2]' : 'text-[#0B0F1A]'}`}>
                             {m.t}
                           </span>
                           <span className="mt-1 block max-w-[52ch] text-[15px] text-[#4A5060]">{m.d}</span>
@@ -1040,23 +909,24 @@ export default function MoviProductLanding() {
 
                 <div className="lg:sticky lg:top-[104px]">
                   <Reveal delay={0.1}>
-                    <div className="relative">
+                    <div className="relative flex justify-center [perspective:1500px]">
                       <AnimatePresence mode="wait" initial={false}>
                         <motion.div
-                          key={maqueta}
-                          initial={{ opacity: 0, y: 12 }}
+                          key={modulo.pantalla}
+                          initial={{ opacity: 0, y: 16 }}
                           animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -10 }}
-                          transition={{ duration: 0.35, ease: EASE }}
+                          exit={{ opacity: 0, y: -12 }}
+                          transition={{ duration: 0.38, ease: EASE }}
+                          className="w-full max-w-[286px]"
                         >
-                          {maqueta === 0 ? <MockTramites /> : maqueta === 1 ? <MockCRM /> : <MockProduccion />}
+                          <Telefono pantalla={modulo.pantalla} />
                         </motion.div>
                       </AnimatePresence>
                     </div>
                   </Reveal>
                   <Reveal delay={0.16}>
-                    <p className="mt-5 text-[13px] text-[#6C7280]">
-                      Pantallas de ejemplo con datos del dominio: folios, ramos, aseguradoras y quincenas del sistema.
+                    <p className="mt-5 text-center text-[13px] text-[#6C7280]">
+                      En la app: <span className="tabular-nums">{modulo.dato}</span>
                     </p>
                   </Reveal>
                 </div>
@@ -1064,39 +934,172 @@ export default function MoviProductLanding() {
             </div>
           </section>
 
-          {/* ── 02 · Tu página web ───────────────────────────────────────── */}
-          <section id="mi-web" className={`${SECCION} border-y border-[#E1E1DB] bg-white`}>
-            <div className={`${WRAP} grid items-center gap-[clamp(32px,5vw,72px)] lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]`}>
-              <div>
+          {/* ── Cómo funciona (flujo real) ───────────────────────────────── */}
+          <section className="border-y border-[#E1E1DB] bg-[#EDF0FF]">
+            <div className={`${WRAP} ${SECCION}`}>
+              <div className="mb-[clamp(36px,5vw,60px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
                 <Reveal>
-                  <p className={`mb-[18px] ${IDX}`}>02</p>
                   <h2 className={H2}>
-                    <Linea>Tu página web</Linea>
-                    <Linea delay={0.08}>conectada al CRM</Linea>
+                    <Linea>De la cotización</Linea>
+                    <Linea delay={0.08}>a tu comisión</Linea>
                   </h2>
                 </Reveal>
                 <Reveal delay={0.08}>
-                  <p className={`mt-6 ${LEAD}`}>
-                    Cada asesor de Grupo JIRO cuenta con su propio sitio oficial para captar prospectos y cotizar seguros. Los leads llegan a tu CRM, no a una bandeja perdida.
+                  <p className={ENT}>
+                    El comparativo sale del multicotizador, entra como trámite y se sigue ahí mismo: estatus, responsable
+                    y fecha promesa. Al cerrarse, la comisión aparece en tu estado de cuenta.
                   </p>
                 </Reveal>
-                <Reveal delay={0.12}>
-                  <ol className="mt-[34px]">
-                    {PASOS.map(([t, d], i) => (
-                      <li key={t} className="grid grid-cols-[32px_minmax(0,1fr)] gap-x-4 border-t border-[#E8E8E3] py-[18px] last:border-b last:border-[#E8E8E3]">
-                        <span className="pt-0.5 text-[14px] tabular-nums text-[#0E23E2]">{i + 1}</span>
-                        <div>
-                          <b className="block text-[15.5px] font-medium tracking-[-0.012em] text-[#0B0F1A]">{t}</b>
-                          <span className="text-[15px] text-[#4A5060]">{d}</span>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
+              </div>
+              <Reveal delay={0.1}>
+                <FlujoIlustracion />
+              </Reveal>
+            </div>
+          </section>
+
+          {/* ── Multicotizador: logos reales de aseguradoras ─────────────── */}
+          <section id="cotizador" className={SECCION}>
+            <div className={WRAP}>
+              <div className="grid items-center gap-[clamp(32px,5vw,72px)] lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)]">
+                <div>
+                  <Reveal>
+                    <p className={`mb-[18px] ${IDX}`}>02</p>
+                    <h2 className={H2}>
+                      <Linea>Compara aseguradoras</Linea>
+                      <Linea delay={0.08}>para el mismo riesgo</Linea>
+                    </h2>
+                  </Reveal>
+                  <Reveal delay={0.08}>
+                    <p className="mt-6 max-w-[54ch] text-[15.5px] text-[#4A5060]">
+                      El multicotizador arma el comparativo en minutos: coberturas, planes y precios lado a lado. Envías
+                      el comparativo a tu cliente por WhatsApp y sigues el trámite desde la app.
+                    </p>
+                  </Reveal>
+                  <Reveal delay={0.14}>
+                    <ul className="mt-8 grid gap-3">
+                      {[
+                        ['Auto', 'Comparativa de coberturas y precios'],
+                        ['Gastos médicos', 'Planes familiares y por asegurado'],
+                        ['Vida, hogar y más', 'Según los ramos de tu oficina'],
+                      ].map(([t, d]) => (
+                        <li key={t} className="flex items-baseline gap-3 border-t border-[#E8E8E3] pt-3 text-[15px]">
+                          <span className="font-medium text-[#0B0F1A]">{t}</span>
+                          <span className="text-[#4A5060]">{d}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Reveal>
+                </div>
+                <Reveal delay={0.1}>
+                  <div className="flex justify-center [perspective:1500px]">
+                    <motion.div
+                      animate={reduce ? undefined : { rotateY: [5, -5, 5] }}
+                      transition={{ duration: 16, repeat: Infinity, ease: 'easeInOut' }}
+                      className="w-full max-w-[290px]"
+                    >
+                      <Telefono pantalla={4} />
+                    </motion.div>
+                  </div>
                 </Reveal>
-                <Reveal delay={0.16}>
+              </div>
+            </div>
+
+            <div className="mt-[clamp(48px,7vw,88px)]">
+              <p className={`${WRAP} mb-6 text-[13.5px] text-[#6C7280]`}>
+                Algunas de las aseguradoras que el cotizador compara para la red:
+              </p>
+              <Marquesina
+                className="border-y border-[#E1E1DB] bg-white py-6"
+                duracion={46}
+                logos
+                items={ASEGURADORAS}
+              />
+            </div>
+          </section>
+
+          {/* ── Comisiones: la captura real + sus importes ───────────────── */}
+          <section className="border-y border-[#E1E1DB] bg-white">
+            <div className={`${WRAP} ${SECCION}`}>
+              <div className="grid items-center gap-[clamp(32px,5vw,72px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+                <div>
+                  <Reveal>
+                    <p className={`mb-[18px] ${IDX}`}>03</p>
+                    <h2 className={H2}>
+                      <Linea>Tus comisiones</Linea>
+                      <Linea delay={0.08}>claras y a tiempo</Linea>
+                    </h2>
+                  </Reveal>
+                  <Reveal delay={0.08}>
+                    <p className="mt-6 max-w-[54ch] text-[15.5px] text-[#4A5060]">
+                      El detalle llega por aseguradora y por póliza, con el total a pagar y la fecha del depósito, y tu
+                      estado de cuenta en PDF. Estos importes son los que muestra la app con su cuenta de ejemplo:
+                    </p>
+                  </Reveal>
+                  <Reveal delay={0.12}>
+                    <div className="mt-8">
+                      {COMISIONES.map(([nombre, monto, color], i) => (
+                        <div key={nombre} className="border-t border-[#EEEEE9] py-3.5 first:border-t-0 first:pt-0">
+                          <div className="flex items-baseline justify-between gap-3 text-[15px]">
+                            <span className="text-[#0B0F1A]">{nombre}</span>
+                            <span className="tabular-nums text-[#4A5060]">${monto.toLocaleString('es-MX')}</span>
+                          </div>
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#F1F1EC]">
+                            <motion.span
+                              className="block h-full rounded-full"
+                              style={{ background: color }}
+                              initial={false}
+                              animate={{ width: `${(monto / 19840) * 100}%` }}
+                              transition={{ duration: 0.9, delay: i * 0.08, ease: EASE }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                      <p className="mt-4 text-[13.5px] text-[#6C7280]">
+                        Total de noviembre: <b className="font-medium tabular-nums text-[#0B0F1A]">$48,230.50</b> ·
+                        depósito programado el 15 de noviembre.
+                      </p>
+                    </div>
+                  </Reveal>
+                </div>
+
+                <Reveal delay={0.1}>
+                  <figure className="mx-auto max-w-[860px] overflow-hidden rounded-[22px] border border-[#E6E6E1] bg-white shadow-[0_1px_2px_rgba(11,15,26,0.04),0_34px_70px_-40px_rgba(11,15,26,0.45)]">
+                    <img
+                      src="/capturas/movi/comisiones.webp"
+                      alt="Pantalla de comisiones de MOVI Digital: total a pagar y detalle por aseguradora"
+                      width={810}
+                      height={1352}
+                      className="mx-auto block h-auto w-full max-w-[300px]"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </figure>
+                </Reveal>
+              </div>
+            </div>
+          </section>
+
+          {/* ── Mi página web (real: /mercadotecnia/mi-pagina-web) ───────── */}
+          <section id="pagina-web" className={SECCION}>
+            <div className={`${WRAP} grid items-center gap-[clamp(32px,5vw,72px)] lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)]`}>
+              <div>
+                <Reveal>
+                  <p className={`mb-[18px] ${IDX}`}>04</p>
+                  <h2 className={H2}>
+                    <Linea>Tu página</Linea>
+                    <Linea delay={0.08}>de asesor</Linea>
+                  </h2>
+                </Reveal>
+                <Reveal delay={0.08}>
+                  <p className="mt-6 max-w-[54ch] text-[15.5px] text-[#4A5060]">
+                    Desde «Mi Marca» y «Mi Página Web», dentro de tu oficina virtual, eliges tu dirección y tus ramos.
+                    Tu página pública queda con cotizador y contacto por WhatsApp incluidos.
+                  </p>
+                </Reveal>
+                <Reveal delay={0.14}>
                   <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
                     <Magnetico href="https://agentedeseguros.website/ejemplo" externo className={PILL}>
-                      Ver ejemplo en vivo <FlechaSalida />
+                      Ver una página en vivo <FlechaSalida />
                     </Magnetico>
                     <a href="/login" className={QUILL}>
                       Configurar la mía <FlechaSalida />
@@ -1106,50 +1109,77 @@ export default function MoviProductLanding() {
               </div>
 
               <Reveal delay={0.1}>
-                <div className="relative">
-                  <MockWeb />
-                  <div className="pointer-events-none absolute -bottom-14 right-0 hidden sm:block">
-                    <MockAviso />
+                <figure className="overflow-hidden rounded-[22px] border border-[#E6E6E1] bg-white shadow-[0_1px_2px_rgba(11,15,26,0.04),0_34px_70px_-40px_rgba(11,15,26,0.45)]">
+                  <div className="flex items-center gap-[9px] border-b border-[#EEEEE9] bg-[#FAFAF8] px-[18px] py-3 text-[12.5px] text-[#6C7280]">
+                    <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
+                    <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
+                    agentedeseguros.website/ejemplo
                   </div>
-                </div>
+                  <img
+                    src="/capturas/pagina-asesor.webp"
+                    alt="Página pública de un asesor de seguros de Grupo JIRO"
+                    width={1280}
+                    height={900}
+                    className="block h-auto w-full"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </figure>
               </Reveal>
             </div>
           </section>
 
-          {/* ── 03 · Herramientas ────────────────────────────────────────── */}
-          <section id="herramientas" className={SECCION}>
-            <div className={WRAP}>
-              <div className="mb-[clamp(40px,5vw,64px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
+          {/* ── Ecosistema real ──────────────────────────────────────────── */}
+          <section id="ecosistema" className="border-y border-[#E1E1DB] bg-[#EDF0FF]">
+            <div className={`${WRAP} ${SECCION}`}>
+              <div className="mb-[clamp(32px,4vw,52px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
                 <Reveal>
-                  <p className={`mb-[18px] ${IDX}`}>03</p>
                   <h2 className={H2}>
-                    <Linea>Herramientas que acompañan</Linea>
-                    <Linea delay={0.08}>al asesor y a su cliente</Linea>
+                    <Linea>Y además,</Linea>
+                    <Linea delay={0.08}>tu ecosistema</Linea>
                   </h2>
                 </Reveal>
                 <Reveal delay={0.08}>
                   <p className={ENT}>
-                    Tecnología móvil para tus clientes y formación continua para tu desarrollo profesional. Sin costo para la fuerza de ventas de Grupo JIRO.
+                    Lo que tu cuenta habilita según tu rol: la ficha de tienda lo resume como Aula Virtual, comunicados,
+                    MOVI Store y el asistente Chava.
                   </p>
                 </Reveal>
               </div>
+              <Reveal delay={0.1}>
+                <ul className="grid gap-x-[clamp(20px,4vw,56px)] gap-y-0 sm:grid-cols-2 lg:grid-cols-2">
+                  {ECOSISTEMA.map((e) => (
+                    <li
+                      key={e}
+                      className="group/eco flex items-center gap-3 border-t border-[#D8DEFA] py-4 text-[15.5px] text-[#0B0F1A] transition-colors duration-300 hover:text-[#0E23E2]"
+                    >
+                      <span className="h-1.5 w-1.5 flex-none rounded-full bg-[#0E23E2] transition-transform duration-300 group-hover/eco:scale-150" aria-hidden="true" />
+                      {e}
+                    </li>
+                  ))}
+                </ul>
+              </Reveal>
+            </div>
+          </section>
 
+          {/* ── Herramientas: Seguwallet y Seguros Education (sitios reales) ── */}
+          <section id="herramientas" className={SECCION}>
+            <div className={WRAP}>
               <div className="grid gap-[clamp(28px,4vw,56px)] lg:grid-cols-2">
                 <Reveal>
-                  <div className="flex h-full flex-col gap-8 rounded-[24px] border border-[#E6E6E1] bg-white p-[clamp(24px,3vw,36px)]">
-                    <div className="flex items-center">
-                      <img src={LOGO_SEGUWALLET} alt="Seguwallet" className="h-[54px] w-auto object-contain" />
-                    </div>
+                  <div className="flex h-full flex-col gap-7 rounded-[24px] border border-[#E6E6E1] bg-white p-[clamp(22px,3vw,32px)]">
+                    <img src={LOGO_SEGUWALLET} alt="Seguwallet" className="h-[50px] w-auto object-contain" />
                     <div>
-                      <h3 className={`${H3} text-[clamp(1.2rem,1.9vw,1.6rem)]`}>Seguwallet: la cartera digital de tus clientes</h3>
-                      <p className="mt-3 max-w-[52ch] text-[15px] text-[#4A5060]">
-                        Tus clientes consultan pólizas, descargan recibos en PDF y reportan siniestros sin contraseñas: acceso con OTP por WhatsApp.
+                      <h3 className={`${H3} text-[clamp(1.15rem,1.8vw,1.5rem)]`}>Seguwallet: la cartera digital de tus clientes</h3>
+                      <p className="mt-3 text-[15px] text-[#4A5060]">
+                        Todas sus pólizas en un solo lugar: vigencias, documentos y reporte de siniestros. Entran sin
+                        contraseñas, con OTP por WhatsApp y correo.
                       </p>
                     </div>
+                    <figure className="overflow-hidden rounded-[16px] border border-[#E6E6E1]">
+                      <img src="/capturas/seguwallet-sitio.webp" alt="Sitio de Seguwallet" width={1200} height={750} className="block h-auto w-full" loading="lazy" decoding="async" />
+                    </figure>
                     <div className="mt-auto">
-                      <MockSeguwallet />
-                    </div>
-                    <div>
                       <Magnetico href="https://seguwallet.mx" externo className={PILL_FANTASMA}>
                         Conocer Seguwallet <FlechaSalida />
                       </Magnetico>
@@ -1158,20 +1188,19 @@ export default function MoviProductLanding() {
                 </Reveal>
 
                 <Reveal delay={0.08}>
-                  <div className="flex h-full flex-col gap-8 rounded-[24px] border border-[#D8DEFA] bg-[#EDF0FF] p-[clamp(24px,3vw,36px)]">
-                    <div className="flex items-center">
-                      <img src={LOGO_EDUCATION} alt="Seguros Education" className="h-[52px] w-auto object-contain" />
-                    </div>
+                  <div className="flex h-full flex-col gap-7 rounded-[24px] border border-[#D8DEFA] bg-[#EDF0FF] p-[clamp(22px,3vw,32px)]">
+                    <img src={LOGO_EDUCATION} alt="Seguros Education" className="h-[48px] w-auto object-contain" />
                     <div>
-                      <h3 className={`${H3} text-[clamp(1.2rem,1.9vw,1.6rem)]`}>Seguros Education: academia y certificaciones</h3>
-                      <p className="mt-3 max-w-[52ch] text-[15px] text-[#4A5060]">
-                        Cursos on-demand, simulador de examen para la Cédula A de la CNSF, certificaciones con aseguradoras y diplomados universitarios con UTEL.
+                      <h3 className={`${H3} text-[clamp(1.15rem,1.8vw,1.5rem)]`}>Seguros Education: capacitación continua</h3>
+                      <p className="mt-3 text-[15px] text-[#4A5060]">
+                        Cursos On Demand, Aula Virtual y el curso de Cédula A, con capacitación presencial y beneficios
+                        académicos para agentes de seguros.
                       </p>
                     </div>
+                    <figure className="overflow-hidden rounded-[16px] border border-[#D8DEFA]">
+                      <img src="/capturas/education-sitio.webp" alt="Sitio de Seguros Education" width={1200} height={750} className="block h-auto w-full" loading="lazy" decoding="async" />
+                    </figure>
                     <div className="mt-auto">
-                      <MockEducation />
-                    </div>
-                    <div>
                       <Magnetico href="https://seguros.education" externo className={PILL}>
                         Ir a Seguros Education <FlechaSalida />
                       </Magnetico>
@@ -1182,12 +1211,12 @@ export default function MoviProductLanding() {
             </div>
           </section>
 
-          {/* ── 04 · Preguntas ───────────────────────────────────────────── */}
+          {/* ── Preguntas ────────────────────────────────────────────────── */}
           <section id="faq" className={`${SECCION} border-t border-[#E1E1DB]`}>
             <div className={WRAP}>
-              <div className="mb-[clamp(40px,5vw,64px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
+              <div className="mb-[clamp(36px,5vw,60px)] grid items-end gap-[clamp(24px,5vw,72px)] lg:grid-cols-2">
                 <Reveal>
-                  <p className={`mb-[18px] ${IDX}`}>04</p>
+                  <p className={`mb-[18px] ${IDX}`}>05</p>
                   <h2 className={H2}>
                     <Linea>Lo que preguntan</Linea>
                     <Linea delay={0.08}>antes de entrar</Linea>
@@ -1219,7 +1248,7 @@ export default function MoviProductLanding() {
                             <a href="/login" className={`text-[#0E23E2] underline decoration-[rgba(14,35,226,0.35)] underline-offset-2 ${FOCUS}`}>
                               movi.digital/login
                             </a>{' '}
-                            con tu correo y contraseña registrados.
+                            con tu correo y contraseña.
                           </>
                         ) : null}
                       </div>
@@ -1233,21 +1262,17 @@ export default function MoviProductLanding() {
           {/* ── Cierre ───────────────────────────────────────────────────── */}
           <section className="relative overflow-hidden bg-[#070C1C]">
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-40" style={RETICULA} />
-            <div
-              aria-hidden="true"
-              className="landing-aurora pointer-events-none absolute left-1/2 top-1/2 h-[38rem] w-[38rem] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[120px]"
-              style={{ background: 'radial-gradient(closest-side, rgba(14,35,226,0.55), transparent 70%)' }}
-            />
+            <div aria-hidden="true" className="landing-aurora pointer-events-none absolute left-1/2 top-1/2 h-[38rem] w-[38rem] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[120px]" style={{ background: 'radial-gradient(closest-side, rgba(14,35,226,0.55), transparent 70%)' }} />
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 mix-blend-screen" style={{ ...GRANO, opacity: 0.14 }} />
             <div className={`${WRAP} relative grid items-end gap-[clamp(28px,5vw,72px)] py-[clamp(88px,11vw,150px)] lg:grid-cols-[minmax(0,1fr)_auto]`}>
               <Reveal>
                 <MoviOfficialLogo className="mb-[34px] h-[36px] w-auto" fondoOscuro />
                 <h2 className="max-w-[24ch] font-display text-[clamp(1.9rem,4vw,3.4rem)] font-medium leading-[1.03] tracking-[-0.035em] text-white">
-                  <Linea>Haz crecer tu despacho</Linea>
-                  <Linea delay={0.08}>con la tecnología de Grupo JIRO</Linea>
+                  <Linea>Tu oficina de seguros,</Linea>
+                  <Linea delay={0.08}>en el bolsillo</Linea>
                 </h2>
                 <p className="mt-[22px] max-w-[56ch] text-[rgba(244,246,255,0.66)]">
-                  Ingresa hoy a tu oficina virtual y aprovecha todas las herramientas disponibles.
+                  Entra con la cuenta que te asignó Grupo JIRO o tu oficina.
                 </p>
               </Reveal>
               <Reveal delay={0.1}>
@@ -1272,15 +1297,15 @@ export default function MoviProductLanding() {
                   </a>
                 </div>
                 <p className="mt-[18px] max-w-[46ch] text-[15px] text-[#4A5060]">
-                  <strong className="font-medium text-[#0B0F1A]">MOVI.Digital · Mi Oficina Virtual</strong> es la plataforma de gestión operativa y comercial exclusiva de{' '}
-                  <strong className="font-medium text-[#0B0F1A]">Grupo JIRO</strong> para su red de agentes de seguros.
+                  <strong className="font-medium text-[#0B0F1A]">MOVI Digital</strong> es la oficina virtual de los
+                  agentes y colaboradores de la red <strong className="font-medium text-[#0B0F1A]">Grupo JIRO</strong>.
                 </p>
               </div>
 
               <div>
                 <h4 className="mb-4 font-display text-[15px] font-medium text-[#0B0F1A]">Módulos</h4>
                 <ul className="grid gap-[11px]">
-                  {([['Control de Trámites', '#modulos'], ['Mi CRM de Asesor', '#modulos'], ['Central de Producción', '#modulos'], ['Mi Página Web', '#mi-web']] as [string, string][]).map(([t, h]) => (
+                  {([['Trámites', '#modulos'], ['Comisiones', '#modulos'], ['Cotizador', '#cotizador'], ['Tu producción', '#modulos']] as [string, string][]).map(([t, h]) => (
                     <li key={t}>
                       <a href={h} className={`text-[15px] text-[#4A5060] transition-colors duration-200 hover:text-[#0E23E2] ${FOCUS}`}>
                         {t}
