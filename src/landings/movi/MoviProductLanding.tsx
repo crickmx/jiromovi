@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
-import { ambiente, color, degradado, espacio, foco, focoClaro, motion as tok, radio, sombra, tipografia } from './tokens';
+import { ambiente, color, degradado, espacio, foco, focoClaro, motion as tok, radio, sombra, tipografia, variantes } from './tokens';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    MOVI Digital — home público de `movi.digital`  (rediseño premium)
@@ -218,6 +218,215 @@ function Orbitas({ className }: { className?: string }) {
         <circle cx="350" cy="200" r="4" fill={color.azulElectrico} />
       </g>
     </svg>
+  );
+}
+
+/** Aparición robusta: IO + red de seguridad por tiempo. Nunca deja contenido
+ *  oculto (sin JS, en un prerender o si el observador no dispara). */
+function useAparece<T extends HTMLElement>(cantidad = 0.3) {
+  const ref = useRef<T>(null);
+  const [visible, setVisible] = useState(
+    () => typeof IntersectionObserver === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  useEffect(() => {
+    if (visible) return;
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (e) => {
+        if (e[0].isIntersecting) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { threshold: cantidad },
+    );
+    io.observe(el);
+    const red = setTimeout(() => setVisible(true), 2000);
+    return () => {
+      io.disconnect();
+      clearTimeout(red);
+    };
+  }, [visible, cantidad]);
+  return { ref, visible };
+}
+
+/** Titular animado: cada palabra sube desde su propia altura con un giro mínimo
+ *  y, debajo, un trazo SVG se dibuja "a mano" (pathLength 0→1). */
+function TituloAnimado({
+  lineas,
+  className,
+  trazo = false,
+  reducir,
+  como = 'h2',
+}: {
+  lineas: ReactNode[];
+  className: string;
+  trazo?: boolean;
+  reducir: boolean;
+  como?: 'h1' | 'h2';
+}) {
+  const { ref, visible } = useAparece<HTMLHeadingElement>(0.2);
+  const estado = reduceEstado(reducir, visible);
+  const Etiqueta = como;
+  return (
+    <Etiqueta ref={ref} className={className} aria-label={lineas.map((l) => (typeof l === 'string' ? l : '')).join(' ')}>
+      {lineas.map((linea, i) => (
+        <span key={i} className="block overflow-hidden pb-[0.06em]">
+          <motion.span
+            className="block"
+            initial={reducir ? false : 'oculto'}
+            animate={estado}
+            variants={variantes.palabra}
+            transition={{ delay: i * 0.06 }}
+          >
+            {linea}
+          </motion.span>
+        </span>
+      ))}
+      {trazo && (
+        <svg className="mt-2 block h-[14px] w-[min(320px,60%)]" viewBox="0 0 320 14" fill="none" aria-hidden="true">
+          <motion.path
+            d="M3 9.5c46-6.5 128-9 210-4.2 28 1.7 66 3.4 104 1.2"
+            stroke={color.cian}
+            strokeWidth="5"
+            strokeLinecap="round"
+            initial={reducir ? false : { pathLength: 0 }}
+            animate={{ pathLength: estado === 'visible' ? 1 : 0 }}
+            transition={{ duration: 0.9, delay: 0.35, ease: tok.curva }}
+          />
+        </svg>
+      )}
+    </Etiqueta>
+  );
+}
+
+/** Traduce reducir/visible al estado de las variantes. */
+function reduceEstado(reducir: boolean, visible: boolean) {
+  if (reducir) return 'visible';
+  return visible ? 'visible' : 'oculto';
+}
+
+/** Cintas gruesas que se dibujan al cargar el hero (pathLength, 1.6 s). */
+function Cintas({ className }: { className?: string }) {
+  const reduce = useReducedMotion();
+  const trazo = (d: string, ancho: number, tono: string, retraso: number) => (
+    <motion.path
+      d={d}
+      stroke={tono}
+      strokeWidth={ancho}
+      strokeLinecap="round"
+      fill="none"
+      initial={reduce ? false : { pathLength: 0, opacity: 0 }}
+      animate={{ pathLength: 1, opacity: 1 }}
+      transition={{ pathLength: { duration: 1.6, delay: retraso, ease: tok.curva }, opacity: { duration: 0.4, delay: retraso } }}
+    />
+  );
+  return (
+    <svg className={className} viewBox="0 0 1440 620" fill="none" preserveAspectRatio="none" aria-hidden="true">
+      {trazo('M-40 470C220 430 420 250 700 210c230-33 430 60 820 30', 78, 'rgba(53,214,240,0.05)', 0.1)}
+      {trazo('M-60 560C260 520 520 360 820 330c260-26 460 20 740-20', 46, 'rgba(47,107,255,0.07)', 0.35)}
+    </svg>
+  );
+}
+
+/** Sello circular girando: mismo recurso de la referencia, con los textos del
+ *  producto. */
+function Sello({ className }: { className?: string }) {
+  return (
+    <div className={className}>
+      <div className="relative grid h-[104px] w-[104px] place-items-center rounded-full border border-[#E1E7F5] bg-white" style={{ boxShadow: sombra.tarjeta }}>
+        <svg className="landing-sello absolute inset-0 h-full w-full" viewBox="0 0 104 104" aria-hidden="true">
+          <defs>
+            <path id="sello-movi" d="M52 13a39 39 0 110 78 39 39 0 110-78" />
+          </defs>
+          <text fill={color.azul} fontSize="9.5" letterSpacing="2.1" fontFamily="Manrope, sans-serif" fontWeight="600">
+            <textPath href="#sello-movi">Mi Oficina Virtual · Grupo JIRO ·</textPath>
+          </text>
+        </svg>
+        <img src="/movirecurso_7.png" alt="" className="h-7 w-auto object-contain" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
+/** Chispas: tres rayitas que laten, junto al logo. */
+function Chispas({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 26 18" fill="none" aria-hidden="true">
+      {[
+        ['M2 16L7 2', 0],
+        ['M11 16L13.5 2', 0.18],
+        ['M20 16L23 5', 0.36],
+      ].map(([d, r], i) => (
+        <motion.path
+          key={i}
+          d={String(d)}
+          stroke={color.cian}
+          strokeWidth="2.6"
+          strokeLinecap="round"
+          initial={{ pathLength: 0.3, opacity: 0.5 }}
+          animate={{ pathLength: [0.3, 1, 0.3], opacity: [0.5, 1, 0.5] }}
+          transition={{ duration: 2.6, repeat: Infinity, delay: Number(r), ease: 'easeInOut' }}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/** Inclinación 3D según el ratón (springs suaves). */
+function useParallaxRaton() {
+  const reduce = useReducedMotion();
+  const x = useSpring(0, { stiffness: 60, damping: 16 });
+  const y = useSpring(0, { stiffness: 60, damping: 16 });
+  const girarX = useTransform(y, [-1, 1], [7, -7]);
+  const girarY = useTransform(x, [-1, 1], [-9, 9]);
+  const mano = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (reduce) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    x.set(((e.clientX - (r.left + r.width / 2)) / r.width) * 2);
+    y.set(((e.clientY - (r.top + r.height / 2)) / r.height) * 2);
+  };
+  return { girarX: reduce ? undefined : girarX, girarY: reduce ? undefined : girarY, mano };
+}
+
+/** Envoltorio con inclinación según el ratón. */
+function TiltRaton({ children, className }: { children: ReactNode; className?: string }) {
+  const { girarX, girarY, mano } = useParallaxRaton();
+  return (
+    <div className={className} onPointerMove={mano} onPointerLeave={undefined} style={{ perspective: 900 }}>
+      <motion.div style={{ rotateX: girarX, rotateY: girarY, transformStyle: 'preserve-3d' }}>{children}</motion.div>
+    </div>
+  );
+}
+
+/** Botón magnético con rebote: la misma micro-interacción de la referencia. */
+function BotonResorte({
+  children,
+  href,
+  className,
+  externo = false,
+  estilo,
+}: {
+  children: ReactNode;
+  href: string;
+  className: string;
+  externo?: boolean;
+  estilo?: CSSProperties;
+}) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.a
+      href={href}
+      {...(externo ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      className={className}
+      style={estilo}
+      whileHover={reduce ? undefined : { scale: 1.07, rotate: -2 }}
+      whileTap={reduce ? undefined : { scale: 0.94 }}
+      transition={{ ...tok.resorte }}
+    >
+      {children}
+    </motion.a>
   );
 }
 
@@ -702,9 +911,11 @@ export default function MoviProductLanding() {
         @keyframes landing-latido{0%,100%{opacity:.4;transform:scale(1)}50%{opacity:1;transform:scale(1.35)}}
         .landing-barrido{animation:landing-barrido 7.5s ease-in-out infinite}
         @keyframes landing-barrido{0%,62%{transform:translateX(0);opacity:0}70%{opacity:.8}100%{transform:translateX(540%);opacity:0}}
+        .landing-sello{transform-origin:52px 52px;animation:landing-sello 18s linear infinite}
+        @keyframes landing-sello{from{transform:rotate(0)}to{transform:rotate(360deg)}}
         .landing-foco{background:radial-gradient(560px circle at var(--foco-x,50%) var(--foco-y,30%),rgba(53,214,240,0.13),transparent 62%)}
         @media (prefers-reduced-motion:reduce){
-          .landing-marquesina-track,.landing-aurora,.landing-aurora-2,.landing-flota,.landing-flota-2,.landing-orbita,.landing-orbita-2,.landing-ola,.landing-latido,.landing-barrido{animation:none}
+          .landing-marquesina-track,.landing-aurora,.landing-aurora-2,.landing-flota,.landing-flota-2,.landing-orbita,.landing-orbita-2,.landing-ola,.landing-latido,.landing-barrido,.landing-sello{animation:none}
           .landing-foco{display:none}
         }
       `}</style>
@@ -715,6 +926,7 @@ export default function MoviProductLanding() {
 
         {/* ═══ Hero editorial ═════════════════════════════════════════════ */}
         <div className="relative overflow-hidden" style={{ background: degradado.profundo }}>
+          <Cintas className="pointer-events-none absolute inset-0 h-full w-full opacity-90" />
           <MallaPuntos className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.16]" color="rgba(255,255,255,0.6)" />
           <Orbitas className="landing-pulso pointer-events-none absolute -right-[18%] top-[-6%] h-[46rem] w-[46rem] opacity-40" />
           <div aria-hidden="true" className="landing-aurora pointer-events-none absolute -left-40 -top-40 h-[44rem] w-[44rem] rounded-full blur-[110px]" style={{ background: degradado.auroraCian }} />
@@ -729,6 +941,7 @@ export default function MoviProductLanding() {
             <div className={`${espacio.contenedor} flex h-[74px] items-center gap-5 lg:gap-9`}>
               <a href="#inicio" className={`flex items-center gap-3 ${foco}`} aria-label="MOVI Digital, inicio">
                 <MoviOfficialLogo className="h-[30px] w-auto" fondoOscuro={cabeceraSolida} />
+                <Chispas className="h-[16px] w-auto" />
                 <span className="h-5 w-px bg-white/25" aria-hidden="true" />
                 <GrupoJiroLogo className="h-[24px] w-auto" claro />
               </a>
@@ -770,15 +983,20 @@ export default function MoviProductLanding() {
                 <p className="text-[13.5px] font-medium tracking-[0.02em] text-[#8DE9FA]">MOVI Digital</p>
               </Reveal>
 
-              <h1 className={`mt-4 font-display font-medium text-white ${tipografia.h1} ${tipografia.titular}`}>
-                <Linea>Tu oficina virtual.</Linea>
-                <Linea delay={tok.desfase}>
-                  Todo en un{' '}
-                  <span className="relative inline-block rounded-[0.9rem] px-3 py-1 align-middle text-[0.92em] text-[#04103F]" style={{ background: degradado.resalte }}>
-                    solo lugar.
-                  </span>
-                </Linea>
-              </h1>
+              <TituloAnimado
+                como="h1"
+                reducir={!!reduce}
+                className={`mt-4 font-display font-medium text-white ${tipografia.h1} ${tipografia.titular}`}
+                lineas={[
+                  'Tu oficina virtual.',
+                  <>
+                    Todo en un{' '}
+                    <span className="relative inline-block rounded-[0.9rem] px-3 py-1 align-middle text-[0.92em] text-[#04103F]" style={{ background: degradado.resalte }}>
+                      solo lugar.
+                    </span>
+                  </>,
+                ]}
+              />
 
               <Reveal delay={0.24}>
                 <p className="mt-6 max-w-[40ch] text-[clamp(1rem,1.3vw,1.15rem)] leading-[1.55] text-white/75">
@@ -788,18 +1006,20 @@ export default function MoviProductLanding() {
 
               <Reveal delay={0.32}>
                 <div className="mt-9 flex flex-wrap items-center gap-x-4 gap-y-3">
-                  <Magnetico href="/login" className={`inline-flex items-center justify-center gap-2.5 rounded-full px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white ${foco}`} estilo={{ background: degradado.boton, boxShadow: sombra.boton }}>
+                  <BotonResorte href="/login" className={`inline-flex items-center justify-center gap-2.5 rounded-full px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white ${foco}`} estilo={{ background: degradado.boton, boxShadow: sombra.boton }}>
                     Ingresar <Flecha />
-                  </Magnetico>
-                  <Magnetico href="https://agentedeseguros.website/ejemplo" externo className={`inline-flex items-center justify-center gap-2.5 rounded-full border border-white/30 bg-white/10 px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white backdrop-blur-sm transition-colors duration-200 hover:bg-white/20 ${foco}`}>
+                  </BotonResorte>
+                  <BotonResorte href="https://agentedeseguros.website/ejemplo" externo className={`inline-flex items-center justify-center gap-2.5 rounded-full border border-white/30 bg-white/10 px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white backdrop-blur-sm hover:bg-white/20 ${foco}`}>
                     Ver página web de ejemplo <FlechaSalida />
-                  </Magnetico>
+                  </BotonResorte>
                 </div>
               </Reveal>
             </div>
 
-            {/* Composición: interfaces reales flotando alrededor del teléfono */}
-            <div ref={heroRef} className="relative mx-auto w-full max-w-[340px] [perspective:1500px] lg:max-w-[380px]">
+            {/* Composición: interfaces reales flotando alrededor del teléfono;
+                el conjunto se inclina con el ratón y baja con el scroll */}
+            <TiltRaton className="relative mx-auto w-full max-w-[340px] lg:max-w-[380px]">
+              <div ref={heroRef} className="relative [perspective:1500px]">
               <Reveal delay={0.1}>
                 <motion.div style={reduce ? undefined : { y: sube, rotateX: gira, scale: escala, transformStyle: 'preserve-3d' }}>
                   <div className="rounded-[2.4rem] border border-white/25 bg-[#0B0F1A] p-[6px] shadow-[0_40px_90px_-30px_rgba(4,16,63,0.9)]">
@@ -854,22 +1074,25 @@ export default function MoviProductLanding() {
                   </Ventana>
                 </div>
               </Reveal>
-            </div>
+              </div>
+            </TiltRaton>
           </section>
 
           <Ola className="landing-ola relative z-10 -mb-px block w-[104%] max-w-none" />
         </div>
 
         {/* ═══ Marquesina de módulos ═══════════════════════════════════════ */}
-        <div className="marquesina-wrap relative overflow-hidden border-y border-white/10 bg-[#04103F] py-4">
-          <div className="landing-marquesina">
+        <div className="relative -mt-2 overflow-hidden bg-[#04103F] py-7">
+          <div className="landing-marquesina -rotate-1 scale-[1.06]">
             <div className="landing-marquesina-track flex w-max items-center">
               {[0, 1].map((copia) => (
                 <div key={copia} className="flex items-center" aria-hidden={copia === 1}>
                   {['Control de Trámites', 'Notificaciones', 'Mi CRM', 'Producción', 'Comisiones', 'Mi página web', 'Comunicados JIRO', 'Inteligencia artificial', 'Publicidad', 'Tareas', 'Espacio JIRO', 'Store'].map((t) => (
                     <span key={`${copia}-${t}`} className="flex items-center whitespace-nowrap">
-                      <span className="px-7 font-display text-[clamp(0.95rem,1.7vw,1.35rem)] font-medium tracking-[-0.02em] text-white/90">{t}</span>
-                      <span className="h-1.5 w-1.5 flex-none rounded-full" style={{ background: color.cian }} />
+                      <span className="px-7 font-display text-[clamp(0.95rem,1.7vw,1.35rem)] font-medium uppercase tracking-[0.01em] text-white/90">{t}</span>
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                        <path d="M7 1.5l1.6 3.9L12.5 7 8.6 8.6 7 12.5 5.4 8.6 1.5 7l3.9-1.6L7 1.5z" fill={color.cian} />
+                      </svg>
                     </span>
                   ))}
                 </div>
@@ -879,14 +1102,16 @@ export default function MoviProductLanding() {
         </div>
 
         {/* ═══ Bento editorial de módulos ══════════════════════════════════ */}
-        <section id="modulos" className={espacio.seccion}>
+        <section id="modulos" className={`relative z-10 -mt-10 rounded-t-[2.5rem] bg-[#FBFBFD] sm:rounded-t-[4rem] ${espacio.seccion}`}>
           <div className={espacio.contenedor}>
             <div className="mb-[clamp(32px,4vw,52px)] grid items-end gap-[clamp(20px,4vw,64px)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
               <Reveal>
-                <h2 className={`${tipografia.h2} ${tipografia.display} text-[#0B0F1A]`}>
-                  <Linea>Todo lo que necesitas</Linea>
-                  <Linea delay={tok.desfase}>para gestionar tu negocio</Linea>
-                </h2>
+                <TituloAnimado
+                  reducir={!!reduce}
+                  trazo
+                  className={`${tipografia.h2} ${tipografia.display} text-[#0B0F1A]`}
+                  lineas={['Todo lo que necesitas', 'para gestionar tu negocio']}
+                />
               </Reveal>
               <Reveal delay={tok.desfase}>
                 <p className={`${tipografia.cuerpo} max-w-[52ch] text-[#4A5060]`}>
@@ -905,7 +1130,7 @@ export default function MoviProductLanding() {
                   <motion.article
                     className={`group/mod flex h-full flex-col gap-5 ${radio.lg} border border-transparent p-[clamp(18px,2.4vw,26px)] transition-[box-shadow,border-color,transform] duration-300 hover:-translate-y-1 hover:border-[#D8E2F5] ${sombra.tarjeta}`}
                     style={{ background: m.tinte }}
-                    whileHover={reduce ? undefined : { y: -4 }}
+                    whileHover={reduce ? undefined : { y: -8 }}
                     transition={{ duration: tok.hoverTarjeta, ease: tok.curva }}
                   >
                     <div className="transition-transform duration-300 group-hover/mod:scale-[1.02]">{m.visual}</div>
@@ -1016,6 +1241,7 @@ export default function MoviProductLanding() {
         {/* ═══ Página web conectada al CRM ═════════════════════════════════ */}
         <section id="beneficios" className="relative overflow-hidden" style={{ background: degradado.profundo }}>
           <Ola className="landing-ola absolute -top-px left-0 block w-[104%] max-w-none" relleno="#FFFFFF" />
+          <Sello className="pointer-events-none absolute bottom-16 left-[6%] hidden lg:block" />
           <div aria-hidden="true" className="landing-aurora pointer-events-none absolute -left-24 bottom-0 h-[34rem] w-[34rem] rounded-full blur-[110px]" style={{ background: degradado.auroraCian }} />
           <Conector className="pointer-events-none absolute left-0 right-0 top-[26%] hidden h-10 w-full opacity-40 lg:block" />
 
@@ -1060,7 +1286,7 @@ export default function MoviProductLanding() {
         </section>
 
         {/* ═══ Ecosistema ══════════════════════════════════════════════════ */}
-        <section id="ecosistema" className={espacio.seccion}>
+        <section id="ecosistema" className={`relative z-10 -mt-10 rounded-t-[2.5rem] bg-[#FBFBFD] sm:rounded-t-[4rem] ${espacio.seccion}`}>
           <div className={espacio.contenedor}>
             <Reveal>
               <h2 className={`${tipografia.h2} ${tipografia.display} max-w-[24ch] text-[#0B0F1A]`}>
@@ -1196,9 +1422,9 @@ export default function MoviProductLanding() {
               </p>
             </Reveal>
             <Reveal delay={0.1}>
-              <Magnetico href="/login" className={`inline-flex items-center justify-center gap-2.5 rounded-full px-[26px] py-[17px] text-[15px] font-medium leading-none text-white ${foco}`} estilo={{ background: degradado.boton, boxShadow: sombra.boton }}>
+              <BotonResorte href="/login" className={`inline-flex items-center justify-center gap-2.5 rounded-full px-[26px] py-[17px] text-[15px] font-medium leading-none text-white ${foco}`} estilo={{ background: degradado.boton, boxShadow: sombra.boton }}>
                 Ingresar <Flecha />
-              </Magnetico>
+              </BotonResorte>
             </Reveal>
           </div>
         </section>
