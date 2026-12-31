@@ -111,10 +111,38 @@ export const motion = {
   desfase: 0.07,
   /** Transición entre secciones (600–900 ms). */
   seccion: 0.7,
-  /** Curva estándar. */
-  curva: [0.2, 0.7, 0.3, 1] as [number, number, number, number],
+  /** Curva estándar del sitio: la misma de la referencia que pide el brief. */
+  curva: [0.22, 1, 0.36, 1] as [number, number, number, number],
   /** Curva de salida suave. */
   salida: [0.4, 0, 0.2, 1] as [number, number, number, number],
+  /** Rebote para micro-interacciones (pop, imán, botones). */
+  resorte: { type: 'spring', stiffness: 260, damping: 16 } as const,
+} as const;
+
+/** Variantes reutilizables de `motion` (mismas formas que la referencia). */
+export const variantes = {
+  /** Entrada base: sube 44 px y aparece. */
+  fadeUp: {
+    oculto: { opacity: 0, y: 44 },
+    visible: { opacity: 1, y: 0, transition: { duration: 0.75, ease: motion.curva } },
+  },
+  /** Pop con resorte: para sellos, fichas y chips. */
+  pop: {
+    oculto: { opacity: 0, scale: 0.6 },
+    visible: { opacity: 1, scale: 1, transition: { ...motion.resorte } },
+  },
+  /** Contenedor escalonado. */
+  escalonado: {
+    oculto: {},
+    visible: { transition: { staggerChildren: 0.11, delayChildren: 0.1 } },
+  },
+  /** Cómo se dispara: una sola vez, cuando asoma un 30 %. */
+  disparo: { once: true, amount: 0.3 } as const,
+  /** Palabra de titular: sube desde su propia altura con una pizca de giro. */
+  palabra: {
+    oculto: { y: '110%', rotate: 6 },
+    visible: { y: '0%', rotate: 0, transition: { duration: 0.75, ease: motion.curva } },
+  },
 } as const;
 
 /** Flotación ambiental y parallax (5–9 s; 20–60 px). */
