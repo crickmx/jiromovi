@@ -7,7 +7,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-const BASE_APP_URL = "https://app.movi.digital";
+const BASE_APP_URL = "https://movi.digital";
 
 function jsonResponse(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {

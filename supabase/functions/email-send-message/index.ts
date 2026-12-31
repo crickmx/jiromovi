@@ -230,7 +230,7 @@ async function getFirmaUsuario(supabase: any, userId: string): Promise<string> {
       templateData.oficina_facebook = oficina.facebook || '';
       templateData.oficina_instagram = oficina.instagram || '';
       templateData.oficina_logo = oficina.logo_url?.startsWith('/')
-        ? `https://app.movi.digital${oficina.logo_url}`
+        ? `https://movi.digital${oficina.logo_url}`
         : oficina.logo_url || '';
       templateData.oficina_color_primario = oficina.accent_color || '#0E23E2';
       templateData.oficina_color_secundario = oficina.color_secundario || '';

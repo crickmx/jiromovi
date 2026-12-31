@@ -1,6 +1,8 @@
-import { Award, Flag, Star, Zap, Palmtree, PlaneTakeoff, Trophy } from 'lucide-react';
+import { Flag, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useMiResumen, type ConvencionStep } from '@/lib/useMiResumen';
+import { useMoviAuth } from '../../contexts/MoviAuthContext';
+import { ConvencionEquipoCard } from './ConvencionEquipoCard';
 
 function money(n: number): string {
   return n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
@@ -111,103 +113,11 @@ function MiConvencionCard() {
   );
 }
 
-// ── Convención del Equipo (gerencia/despacho) ─────────────────────────────
-
-function ConvencionEquipoCard() {
-  const data = useMiResumen();
-  if (data === 'loading' || data === 'error' || !data.vinculado || data.aplica === false) return null;
-  const ce = data.convencion_equipo;
-  if (!ce) return null;
-
-  return (
-    <div className="rounded-2xl border border-soft dark:border-white/10 bg-surface-card dark:bg-neutral-900 p-4">
-      <div className="flex items-start justify-between mb-3 gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">Convención del Equipo</p>
-          <p className="text-base font-bold text-[#1B3A6B] dark:text-white mt-0.5">
-            {ce.en_convencion.length > 0 ? (
-              <>{ce.en_convencion.length} <span className="font-normal text-sm text-neutral-500">de {ce.total_vendedores} vendedores</span></>
-            ) : 'Ningún vendedor en convención aún'}
-          </p>
-        </div>
-        <Award className="w-6 h-6 text-amber-500 opacity-80 shrink-0" />
-      </div>
-
-      {ce.en_convencion.length > 0 ? (
-        <div className="max-h-[260px] overflow-y-auto space-y-0 divide-y divide-neutral-100 dark:divide-white/5">
-          {ce.en_convencion.map(v => {
-            const badge = nivelBadge(v.nivel_conv);
-            const esMaximo = !v.sig_conv;
-            return (
-              <div key={v.entity} className="flex items-center gap-2 py-2">
-                <span className={cn('shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap', badge.cls)}>
-                  {badge.emoji} {v.nivel_conv}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-semibold text-neutral-900 dark:text-white truncate" title={v.entity}>{v.entity}</p>
-                  {esMaximo ? (
-                    <p className="text-[11px] font-semibold text-emerald-600">🏆 Nivel máximo</p>
-                  ) : (
-                    <p className="text-[11px] text-neutral-500">
-                      Falta <span className="text-indigo-500 font-semibold">{money(v.falta_conv)}</span> → {v.sig_conv}
-                    </p>
-                  )}
-                </div>
-                {!esMaximo && (
-                  <div className="w-12 shrink-0">
-                    <div className="h-1 rounded-full bg-indigo-100 dark:bg-indigo-950/30 overflow-hidden">
-                      <div className="h-full rounded-full bg-indigo-500" style={{ width: `${v.pct_conv}%` }} />
-                    </div>
-                    <p className="text-[10.5px] text-indigo-500 text-right mt-0.5">{Math.round(v.pct_conv)}%</p>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="text-center py-4">
-          <Award className="w-7 h-7 text-neutral-200 mx-auto" />
-          <p className="text-sm text-neutral-500 mt-2">Los vendedores que lleguen a convención aparecerán aquí</p>
-        </div>
-      )}
-
-      {ce.cerca.length > 0 && (
-        <div className="mt-3 pt-3 border-t border-neutral-100 dark:border-white/5">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-neutral-500 mb-2 flex items-center gap-1">
-            <Zap className="w-3 h-3 text-amber-500" /> Cerca de Alcanzar Convención ({ce.cerca.length})
-          </p>
-          <div className="space-y-1.5">
-            {ce.cerca.map(v => (
-              <div key={v.entity} className="flex items-center gap-2">
-                <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 whitespace-nowrap">
-                  ⚡ Por llegar
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[12px] font-semibold text-neutral-700 dark:text-neutral-300 truncate" title={v.entity}>{v.entity}</p>
-                  <p className="text-[11px] text-neutral-500">
-                    Falta <span className="text-amber-600 font-semibold">{money(v.falta_conv)}</span> → {v.sig_conv}
-                  </p>
-                </div>
-                <div className="w-11 shrink-0">
-                  <div className="h-1 rounded-full bg-amber-100 overflow-hidden">
-                    <div className="h-full rounded-full bg-amber-500" style={{ width: `${v.pct_conv}%` }} />
-                  </div>
-                  <p className="text-[10.5px] text-amber-600 text-right mt-0.5">{Math.round(v.pct_conv)}%</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ── Wrapper: elige la vista según el rol ──────────────────────────────────
 
 export function ConvencionCard() {
   const data = useMiResumen();
+  const { usuario } = useMoviAuth();
 
   if (data === 'loading') {
     return (
@@ -221,6 +131,7 @@ export function ConvencionCard() {
   if (data === 'error' || !data.vinculado || data.aplica === false) return null;
 
   if (data.role === 'vendedor') return <MiConvencionCard />;
-  if (data.role === 'gerencia' || data.role === 'despacho') return <ConvencionEquipoCard />;
-  return null;
+  // Gerente y Administrador ya la ven en sus secciones del Dashboard
+  if (usuario?.rol === 'Gerente' || usuario?.rol === 'Administrador') return null;
+  return <ConvencionEquipoCard />;
 }

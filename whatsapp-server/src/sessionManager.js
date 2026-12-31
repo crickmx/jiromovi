@@ -5,6 +5,9 @@ const path = require('path');
 const fs = require('fs');
 
 const SESSIONS_DIR = path.join(process.cwd(), 'sessions');
+const MAX_REINTENTOS = 20;
+// Sin teléfono vinculado, cada 408 es un QR que nadie escaneó.
+const MAX_REINTENTOS_SIN_VINCULAR = 2;
 
 if (!fs.existsSync(SESSIONS_DIR)) {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
@@ -121,7 +124,9 @@ class SessionManager {
     return (session.messageStore?.[phone] || []).slice(-limit);
   }
 
-  async connect(userId, supabaseSync) {
+  // `intentos` sólo lo pasa el reintento automático: una petición de fuera
+  // (botón, cron, arranque) empieza la cuenta de cero.
+  async connect(userId, supabaseSync, { intentos = 0 } = {}) {
     const existing = this.sessions.get(userId);
     // Sólo se considera "ya conectada" si el socket sigue ABIERTO. Con la
     // bandera sola, una conexión muerta deja la sesión zombi: status
@@ -132,6 +137,13 @@ class SessionManager {
       return { status: 'already_connected', connected: true };
     }
 
+    // La sesión que se sustituye no puede seguir reintentando por su cuenta:
+    // su 'close' o su temporizador tumbarían el socket nuevo.
+    if (existing) {
+      existing.reemplazada = true;
+      if (existing.reconnectTimer) clearTimeout(existing.reconnectTimer);
+      existing.reconnectTimer = null;
+    }
     if (existing?.sock) {
       try { existing.sock.end(); } catch {}
     }
@@ -163,6 +175,8 @@ class SessionManager {
       conversations: [],
       messageStore: {},     // keyed by phone (individual) or full JID (group)
       groupMetadata: {},    // keyed by group JID
+      intentos,
+      vinculada: Boolean(state.creds.me),
     };
     this.sessions.set(userId, sessionData);
 
@@ -207,6 +221,7 @@ class SessionManager {
       if (connection === 'open') {
         sessionData.status = 'connected';
         sessionData.intentos = 0;
+        sessionData.vinculada = true;
         sessionData.qrCode = null;
         sessionData.qrBase64 = null;
         sessionData.connectedAt = new Date().toISOString();
@@ -298,6 +313,7 @@ class SessionManager {
       }
 
       if (connection === 'close') {
+        if (sessionData.reemplazada) return;
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
 
@@ -315,7 +331,13 @@ class SessionManager {
 
         if (shouldReconnect) {
           sessionData.intentos = (sessionData.intentos || 0) + 1;
-          if (sessionData.intentos > 20) {
+          const sinVincular = statusCode === 408 && !sessionData.vinculada && !state.creds.me;
+          if (sinVincular && sessionData.intentos > MAX_REINTENTOS_SIN_VINCULAR) {
+            // Queda 'disconnected': pide QR nuevo cuando la persona pulse Conectar.
+            console.log(`[${userId}] QR sin escanear; se deja de reintentar`);
+            return;
+          }
+          if (sessionData.intentos > MAX_REINTENTOS) {
             // Se rinde y deja el relevo al cron de reconexión (cada 5 min,
             // sólo toca estados 'disconnected'/'error'): insistir cada 3 s
             // llenaba el audit log sin arreglar nada.
@@ -329,7 +351,7 @@ class SessionManager {
           if (sessionData.reconnectTimer) clearTimeout(sessionData.reconnectTimer);
           sessionData.reconnectTimer = setTimeout(() => {
             sessionData.reconnectTimer = null;
-            this.connect(userId, supabaseSync);
+            this.connect(userId, supabaseSync, { intentos: sessionData.intentos });
           }, espera);
         } else {
           sessionData.status = 'disconnected';

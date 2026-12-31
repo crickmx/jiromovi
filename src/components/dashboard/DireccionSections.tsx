@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { getTipoTramiteLabel } from '@/lib/registroActividadesTypes';
 import type { Usuario } from '../../contexts/MoviAuthContext';
 import { useMiResumen } from '../../lib/useMiResumen';
+import { ConvencionEquipoCard } from './ConvencionEquipoCard';
 
 function money(n: number) {
   return n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
@@ -65,15 +66,6 @@ const AVATAR_GRADS = [
 
 function initials(nombre: string, apellidos: string) {
   return `${nombre.charAt(0)}${apellidos.charAt(0)}`.toUpperCase();
-}
-
-function nivelChip(nivel: string) {
-  const n = nivel.toUpperCase();
-  if (n.includes('ORO') || n.includes('MAX') || n.includes('MÁX'))
-    return <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">🥇 {nivel}</span>;
-  if (n.includes('PLATA'))
-    return <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-white/60">🥈 {nivel}</span>;
-  return <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500 dark:bg-white/8 dark:text-white/50">En camino</span>;
 }
 
 function estatusChip(label?: string | null) {
@@ -298,96 +290,6 @@ function ProduccionPanel() {
   );
 }
 
-// ── Metas panel ────────────────────────────────────────────────────────────
-
-function MetasPanel() {
-  const data = useMiResumen();
-
-  const ce =
-    data !== 'loading' && data !== 'error' && data.vinculado && data.aplica !== false
-      ? data.convencion_equipo
-      : null;
-
-  return (
-    <Panel
-      stripe="bg-gradient-to-r from-[#059669] to-[#34D399]"
-      eyebrow="Convención · corporativo"
-      title="Metas"
-      desc="Asesores en convención por sucursal"
-    >
-      {data === 'loading' ? (
-        <><Sk className="h-16" /><Sk className="h-12" /><Sk className="h-12" /></>
-      ) : ce ? (
-        <>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="bg-surface-muted dark:bg-white/5 rounded-2xl p-3">
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-neutral-500 dark:text-white/50 mb-1">En convención</p>
-              <p className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
-                {ce.en_convencion.length}
-                <span className="text-[11px] font-normal text-neutral-500 dark:text-white/50"> / {ce.total_vendedores}</span>
-              </p>
-              <p className="text-[11px] text-neutral-500 dark:text-white/50 mt-1">asesores activos</p>
-            </div>
-            <div className="bg-surface-muted dark:bg-white/5 rounded-2xl p-3">
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-neutral-500 dark:text-white/50 mb-1">Cerca del nivel</p>
-              <p className="text-base font-extrabold text-amber-600 dark:text-amber-400">{ce.cerca.length}</p>
-              <p className="text-[11px] text-neutral-500 dark:text-white/50 mt-1">por alcanzar</p>
-            </div>
-          </div>
-
-          {ce.en_convencion.length > 0 && (
-            <div>
-              <p className="text-[10.5px] font-bold uppercase tracking-widest text-neutral-500 dark:text-white/50 mb-2">Nivel por asesor</p>
-              <div className="flex flex-col gap-1.5">
-                {ce.en_convencion.map(v => (
-                  <div
-                    key={v.entity}
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/8"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[12px] font-bold text-neutral-900 dark:text-white truncate">{v.entity}</p>
-                      <div className="h-1 bg-neutral-200 dark:bg-white/10 rounded-full overflow-hidden mt-1">
-                        <div className="h-full rounded-full" style={{ width: `${v.pct_conv}%`, background: 'linear-gradient(90deg,#059669,#34D399)' }} />
-                      </div>
-                    </div>
-                    {nivelChip(v.nivel_conv)}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {ce.cerca.length > 0 && (
-            <div>
-              <p className="text-[10.5px] font-bold uppercase tracking-widest text-neutral-500 dark:text-white/50 mb-2">Cerca del siguiente nivel</p>
-              {ce.cerca.map(v => (
-                <div key={v.entity} className="bg-emerald-50 dark:bg-emerald-950/20 border-l-[3px] border-emerald-500 rounded-r-xl p-2.5 mb-2">
-                  <p className="text-[11px] font-bold text-neutral-800 dark:text-white">{v.entity}</p>
-                  <p className="text-[11px] text-neutral-500 dark:text-white/55">
-                    Falta {money(v.falta_conv)} para {v.sig_conv}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="flex flex-col items-center justify-center py-6 gap-2 text-center">
-          <span className="text-2xl">🏆</span>
-          <p className="text-[11px] font-semibold text-neutral-700 dark:text-white/70">Datos de convención</p>
-          <p className="text-[11px] text-neutral-500 dark:text-white/55 leading-relaxed">disponibles en Central de Producción</p>
-          <a
-            href="/produccion"
-            className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 underline underline-offset-2 mt-1"
-          >
-            Ir a Producción →
-          </a>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
 // ── Solicitudes panel ──────────────────────────────────────────────────────
 
 function SolicitudesPanel() {
@@ -516,7 +418,7 @@ export function DireccionSections({ usuario: _usuario }: { usuario: Usuario }) {
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 movi-stagger">
         <GerentesPanel />
         <ProduccionPanel />
-        <MetasPanel />
+        <ConvencionEquipoCard />
         <SolicitudesPanel />
       </div>
     </div>

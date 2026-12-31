@@ -30,7 +30,7 @@ export const VARIABLES_TRAMITE: VariablePlantilla[] = [
   { nombre: 'agente_nombre', descripcion: 'Quien recibe el aviso', ejemplo: 'YURI AGUILAR', grupo: 'Personas' },
   { nombre: 'creado_por', descripcion: 'Quien dio de alta el trámite', ejemplo: 'DIANA JIMÉNEZ', grupo: 'Personas' },
 
-  { nombre: 'url', descripcion: 'Liga directa al trámite', ejemplo: 'https://app.movi.digital/tramites/…', grupo: 'Enlaces' },
+  { nombre: 'url', descripcion: 'Liga directa al trámite', ejemplo: 'https://movi.digital/tramites/…', grupo: 'Enlaces' },
 ];
 
 /**

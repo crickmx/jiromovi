@@ -102,7 +102,7 @@ export function TiendaProducto() {
     return variantesMkt.anual?.id ?? producto?.id;
   })();
 
-  const comprarUrl = `https://app.movi.digital/store${productoEfectivoId ? `?producto=${productoEfectivoId}` : ''}`;
+  const comprarUrl = `https://movi.digital/store${productoEfectivoId ? `?producto=${productoEfectivoId}` : ''}`;
 
   const atributosConOpciones = (producto?.atributos ?? [])
     .filter(a => (a.opciones ?? []).some(o => o.activo))
@@ -121,7 +121,7 @@ export function TiendaProducto() {
     }
   };
 
-  const ogImage = producto?.imagen_url || 'https://app.movi.digital/movirecurso_7.png';
+  const ogImage = producto?.imagen_url || 'https://movi.digital/movirecurso_7.png';
   const ogTitle = producto ? `${producto.titulo} — MOVI Store` : 'MOVI Store';
   const ogDesc = producto?.descripcion
     ? producto.descripcion.slice(0, 160)

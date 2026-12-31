@@ -130,6 +130,7 @@ export function PanelDelDia({ usuario }: { usuario: Usuario }) {
   const [comunicado, setComunicado] = useState<Comunicado | null>(null);
   const [capacitacion, setCapacitacion] = useState<Capacitacion | null>(null);
   const [leccion, setLeccion] = useState<Leccion | null>(null);
+  const [ultimaClase, setUltimaClase] = useState<Capacitacion | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -164,7 +165,7 @@ export function PanelDelDia({ usuario }: { usuario: Usuario }) {
         if (filtroVistaComo) consultaTramites = consultaTramites.or(filtroVistaComo);
       }
 
-      const [tramitesRes, correosRes, chatsRes, comunicadoRes, claseRes, leccionRes] = await Promise.all([
+      const [tramitesRes, correosRes, chatsRes, comunicadoRes, claseRes, leccionRes, ultimaClaseRes] = await Promise.all([
         consultaTramites,
         supabase
           .from('email_configuraciones')
@@ -192,6 +193,13 @@ export function PanelDelDia({ usuario }: { usuario: Usuario }) {
           .from('seguros_lessons')
           .select('id, titulo, miniatura_url, duracion')
           .order('fecha_creacion', { ascending: false })
+          .limit(1),
+        // Sin clase programada, la tarjeta del Aula muestra la última impartida.
+        supabase
+          .from('aula_eventos')
+          .select('id, titulo, fecha_inicio, portada_url, estado')
+          .eq('estado', 'finalizado')
+          .order('fecha_inicio', { ascending: false })
           .limit(1),
       ]);
 
@@ -228,6 +236,7 @@ export function PanelDelDia({ usuario }: { usuario: Usuario }) {
       setComunicado(((comunicadoRes.data ?? []) as Comunicado[])[0] ?? null);
       setCapacitacion(((claseRes.data ?? []) as Capacitacion[])[0] ?? null);
       setLeccion(((leccionRes.data ?? []) as Leccion[])[0] ?? null);
+      setUltimaClase(((ultimaClaseRes.data ?? []) as Capacitacion[])[0] ?? null);
       setCargando(false);
     };
 
@@ -373,13 +382,20 @@ export function PanelDelDia({ usuario }: { usuario: Usuario }) {
 
         {/* Aula Virtual */}
         <TarjetaMedia
-          etiqueta="Aula Virtual"
+          seccion="Aula Virtual"
+          subtitulo="Clases en vivo"
           tono="esmeralda"
-          imagen={capacitacion?.portada_url ?? null}
+          imagen={(capacitacion ?? ultimaClase)?.portada_url ?? null}
           icono={Radio}
           onClick={() => navigate('/seguros-education/aula-virtual')}
-          titulo={capacitacion?.titulo ?? 'Sin capacitaciones programadas'}
-          pie={capacitacion?.fecha_inicio ? cuando(capacitacion.fecha_inicio, ahora) : 'Agenda la siguiente desde el Aula'}
+          titulo={(capacitacion ?? ultimaClase)?.titulo ?? 'Sin capacitaciones programadas'}
+          pie={
+            capacitacion?.fecha_inicio
+              ? cuando(capacitacion.fecha_inicio, ahora)
+              : ultimaClase
+                ? `Última clase · ${cuando(ultimaClase.fecha_inicio, ahora)}`
+                : 'Agenda la siguiente desde el Aula'
+          }
           cta="Ver Aula Virtual"
           destacado={capacitacion?.estado === 'en_vivo'}
           textoDestacado={capacitacion?.estado === 'en_vivo' ? 'En vivo' : undefined}
@@ -387,7 +403,8 @@ export function PanelDelDia({ usuario }: { usuario: Usuario }) {
 
         {/* On Demand */}
         <TarjetaMedia
-          etiqueta="On Demand"
+          seccion="On Demand"
+          subtitulo="Clases grabadas"
           tono="indigo"
           imagen={leccion?.miniatura_url ?? null}
           icono={Play}
@@ -399,7 +416,8 @@ export function PanelDelDia({ usuario }: { usuario: Usuario }) {
 
         {/* Comunicados */}
         <TarjetaMedia
-          etiqueta="Comunicados"
+          seccion="Comunicados"
+          subtitulo="Avisos oficiales"
           tono="violeta"
           imagen={comunicado?.imagen_principal ?? null}
           icono={Mail}
@@ -564,7 +582,8 @@ function BandejaMensajes({
 }
 
 function TarjetaMedia({
-  etiqueta,
+  seccion,
+  subtitulo,
   titulo,
   pie,
   imagen,
@@ -575,7 +594,8 @@ function TarjetaMedia({
   destacado,
   textoDestacado,
 }: {
-  etiqueta: string;
+  seccion: string;
+  subtitulo: string;
   titulo: string;
   pie: string;
   imagen: string | null;
@@ -586,6 +606,12 @@ function TarjetaMedia({
   destacado?: boolean;
   textoDestacado?: string;
 }) {
+  const chips: Record<string, string> = {
+    esmeralda: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400',
+    indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400',
+    violeta: 'bg-violet-50 text-violet-600 dark:bg-violet-500/10 dark:text-violet-400',
+  };
+
   const fondos: Record<string, string> = {
     esmeralda: 'from-emerald-600/90 to-teal-700/90',
     indigo: 'from-[#1C37E0]/90 to-indigo-800/90',
@@ -597,6 +623,17 @@ function TarjetaMedia({
       onClick={onClick}
       className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-soft bg-surface-card text-left shadow-card transition hover:-translate-y-0.5 hover:shadow-lg dark:border-white/[0.07] dark:bg-neutral-900/60"
     >
+      <div className="flex w-full items-center gap-2.5 border-b border-neutral-100 px-4 py-3 dark:border-white/[0.06]">
+        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', chips[tono])}>
+          <Icono className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-bold leading-tight text-neutral-900 dark:text-white">{seccion}</h2>
+          <p className="text-[11px] text-neutral-500 dark:text-white/50">{subtitulo}</p>
+        </div>
+        <ChevronRight className="h-3.5 w-3.5 text-neutral-300 transition group-hover:translate-x-0.5 group-hover:text-accent-ink" />
+      </div>
+
       <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-100">
         {imagen ? (
           <img
@@ -609,10 +646,6 @@ function TarjetaMedia({
           <div className={cn('absolute inset-0 bg-gradient-to-br', fondos[tono])} />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/45 to-transparent" />
-
-        <span className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white backdrop-blur-sm">
-          <Icono className="h-3 w-3" /> {etiqueta}
-        </span>
 
         {destacado && (
           <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-red-500 px-2.5 py-1 text-[10px] font-bold uppercase text-white">

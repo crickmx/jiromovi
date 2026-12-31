@@ -40,7 +40,7 @@ function sanitizeUrl(value: string): string {
 function absoluteAssetUrl(value: string | null | undefined): string {
   const url = String(value ?? '').trim();
   if (!url) return '';
-  if (url.startsWith('/')) return `https://app.movi.digital${url}`;
+  if (url.startsWith('/')) return `https://movi.digital${url}`;
   return url;
 }
 

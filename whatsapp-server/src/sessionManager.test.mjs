@@ -116,3 +116,64 @@ test('loggedOut borra credenciales y no reintenta', async () => {
   assert.equal(s.status, 'disconnected');
   assert.equal(s.reconnectTimer, undefined, 'desvinculado no se reintenta');
 });
+
+const caida = { connection: 'close', lastDisconnect: { error: { output: { statusCode: 408 } } } };
+
+// connect() espera hasta 15 s por el QR; con el reloj simulado hay que empujarlo.
+async function conectar(t, sm, sync) {
+  let listo = false;
+  const p = sm.connect(UID, sync).finally(() => { listo = true; });
+  while (!listo) {
+    await new Promise((r) => setImmediate(r));
+    t.mock.timers.tick(500);
+  }
+  return p;
+}
+
+// Corre la cadena de reintentos hasta que deja de agendar (o se llega al tope).
+async function caidas(t, sm, sync, { vinculada = false, tope = 40 } = {}) {
+  let n = 0;
+  while (n < tope) {
+    const sock = baileys.__ultimo();
+    // El stub no trae credenciales: la vinculación se marca como lo harían ellas.
+    if (vinculada) sm.getSession(UID).vinculada = true;
+    await sock.ev.emit('connection.update', caida);
+    n++;
+    if (!sm.getSession(UID).reconnectTimer) break;
+    t.mock.timers.tick(60000);
+    while (baileys.__ultimo() === sock) await new Promise((r) => setImmediate(r));
+  }
+  return n;
+}
+
+test('un QR que nadie escanea deja de reintentarse', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { sm, sync } = managerNuevo();
+  await conectar(t, sm, sync);
+  assert.equal(await caidas(t, sm, sync), 3, 'tres QR y se detiene');
+  assert.equal(sm.getSession(UID).status, 'disconnected');
+
+  // Pulsar Conectar otra vez empieza de cero.
+  await conectar(t, sm, sync);
+  assert.equal(await caidas(t, sm, sync), 3);
+});
+
+test('una sesión vinculada acumula reintentos y se rinde en 21', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { sm, sync } = managerNuevo();
+  await conectar(t, sm, sync);
+  await baileys.__ultimo().ev.emit('connection.update', { connection: 'open' });
+  assert.equal(await caidas(t, sm, sync, { vinculada: true }), 21);
+  assert.equal(sync.estados().at(-1), 'error', 'lo retoma el cron');
+});
+
+test('el socket sustituido no agenda un reintento paralelo', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { sm, sync } = managerNuevo();
+  await conectar(t, sm, sync);
+  const viejo = baileys.__ultimo();
+  await conectar(t, sm, sync);
+  await viejo.ev.emit('connection.update', caida);
+  assert.equal(sync.escritos.some((e) => e.action === 'reconnect'), false);
+  assert.equal(sm.getSession(UID).reconnectTimer, undefined);
+});

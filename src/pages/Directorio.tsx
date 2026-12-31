@@ -23,7 +23,7 @@ type Usuario = Database['public']['Tables']['usuarios']['Row'] & {
 };
 type Oficina = Database['public']['Tables']['oficinas']['Row'];
 const PAGINA_WEB_BASE = 'https://agentedeseguros.website';
-const MOVI_MI_PAGINA_URL = 'https://app.movi.digital/mercadotecnia/mi-pagina-web';
+const MOVI_MI_PAGINA_URL = 'https://movi.digital/mercadotecnia/mi-pagina-web';
 const paginaWebDe = (slug: string) => `${PAGINA_WEB_BASE}/${slug}`;
 
 const escaparHtml = (t: string) =>

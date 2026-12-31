@@ -21,9 +21,14 @@ assert.equal(montoDelPlan('mensual'), PRECIO_PREMIUM.mensual * COBROS_DEL_PERIOD
 assert.equal(montoDelPlan('anual'), 2000, 'el anual se cobra una vez al año');
 assert.equal(montoDelPlan(null), 0);
 
-// El número de cobros lo decide el plan, nadie lo escribe.
+// El mensual no se configura; el anual se puede diferir de 1 a 12.
 assert.equal(cobrosDelPlan('mensual'), 12, 'el mensual son 12 mensualidades');
-assert.equal(cobrosDelPlan('anual'), 1, 'el anual es un solo pago, sin plazos');
+assert.equal(cobrosDelPlan('anual'), 1, 'sin capturar, el anual es un solo pago');
+assert.equal(cobrosDelPlan('anual', 3), 3);
+assert.equal(cobrosDelPlan('anual', 0), 1);
+assert.equal(cobrosDelPlan('anual', NaN), 1);
+assert.equal(cobrosDelPlan('anual', 30), 12);
+assert.equal(cobrosDelPlan('mensual', 3), 12, 'el mensual son 12 aunque se escriba otra cosa');
 assert.equal(cobrosDelPlan(null), 1);
 
 // ── Sin plan no hay cuenta que hacer ───────────────────────────────────────

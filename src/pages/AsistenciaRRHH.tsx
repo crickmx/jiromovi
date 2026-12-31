@@ -20,7 +20,8 @@ import PerfilAsistenciaTab from '@/components/asistencia/PerfilAsistenciaTab';
 type Tab = 'empleados' | 'catalogos' | 'incidencias' | 'jornadas' | 'vacaciones';
 
 export default function AsistenciaRRHH() {
-  const [tab, setTab] = useState<Tab>('empleados');
+  const [tab, setTab] = useState<Tab>(
+    () => (new URLSearchParams(window.location.search).get('tab') === 'vacaciones' ? 'vacaciones' : 'empleados'));
 
   const tabs: { id: Tab; label: string; icon: typeof Users }[] = [
     { id: 'empleados', label: 'Empleados', icon: Users },

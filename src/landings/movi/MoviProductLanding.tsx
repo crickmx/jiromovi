@@ -1,165 +1,667 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import '@fontsource-variable/inter/index.css';
-import {
-  ShieldCheck,
-  FileText,
-  Lock,
-  CheckCircle2,
-  ArrowRight,
-  ChevronDown,
-  Car,
-  Menu,
-  X,
-  ExternalLink,
-  MessageCircle,
-  Users,
-  BarChart3,
-  GraduationCap,
-  Megaphone,
-  Globe,
-  HelpCircle,
-  UserPlus,
-  Phone,
-  Sparkles,
-} from 'lucide-react';
-import {
-  EASE,
-  SURFACE,
-  FOCUS,
-  Reveal,
-  RevealItem,
-  Float,
-  SpotlightCard,
-  CountUp,
-  TiltFrame,
-  Parallax,
-  DecoArea,
-  DecoBars,
-  DecoSpark,
-  DecoWaves,
-} from './landingMotion';
+import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion';
+import { ambiente, color, degradado, espacio, foco, focoClaro, motion as tok, radio, sombra, tipografia } from './tokens';
 
-// ─── LOGOTIPOS OFICIALES ─────────────────────────────────────────────────────
-// Archivos oficiales de marca en /public. NO redibujarlos en SVG ni sustituirlos:
-//   /movirecurso_1.png  movi.digital a color (fondo claro)
-//   /movirecurso_2.png  movi.digital con texto blanco (fondo oscuro)
-//   /movirecurso_7.png  isotipo MOVI
-//   /logojiro.png       JIRO y Asociados (fondo claro)
+/* ═══════════════════════════════════════════════════════════════════════════
+   MOVI Digital — home público de `movi.digital`  (rediseño premium)
+   ───────────────────────────────────────────────────────────────────────────
+   CONTENIDO: sin cambios. Titulares, módulos, FAQ y pie salen de
+   `https://movi.digital/` en vivo; los datos que se ven en las mini-interfaces
+   son los de las capturas oficiales de la app (`store/movi/capturas/`) y lo
+   ilustrativo va etiquetado como ejemplo. Nada inventado.
 
-export function MoviOfficialLogo({ className = "h-10 w-auto", fondoOscuro = false }: { className?: string; fondoOscuro?: boolean }) {
-  return (
-    <img
-      src={fondoOscuro ? '/movirecurso_2.png' : '/movirecurso_1.png'}
-      alt="movi.digital"
-      className={`${className} object-contain`}
-    />
-  );
+   DISEÑO: sistema de tokens en `./tokens.ts`. La dirección es la del brief:
+   producto como protagonista, bento editorial en lugar de rejilla repetida,
+   narrativa durante el scroll, lenguaje gráfico propio (olas, mallas de puntos,
+   órbitas, líneas de conexión) y un sistema de movimiento consistente. Sin
+   personajes y sin cambiar textos, rutas ni logotipos.
+
+   MOTOR DE ANIMACIÓN: uno solo. El brief lista GSAP, Motion, Lenis, Magic UI,
+   Aceternity… y pide no duplicar motores: `motion` (framer-motion) ya está en el
+   proyecto y con `transform`/`opacity` cubre scroll-driven, layout, springs y
+   keyframes, así que no se instaló ninguna dependencia nueva. El scroll suave no
+   se fuerza (Lenis): el desplazamiento nativo se conserva para no secuestrarlo.
+
+   Tailwind: clases literales; los tokens de color/medida entran por `style`.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const ANIO = new Date().getFullYear();
+
+/* ── Ambiente ─────────────────────────────────────────────────────────────── */
+
+function useRevelar() {
+  useEffect(() => {
+    const raiz = document.documentElement;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver === 'undefined') return;
+    raiz.classList.add('landing-anim');
+    const pendientes = new Set<Element>(document.querySelectorAll('.landing-reveal, .landing-linea'));
+    const mostrar = (el: Element) => el.classList.add('is-in');
+    const io = new IntersectionObserver(
+      (entradas) => {
+        entradas.forEach((e) => {
+          if (!e.isIntersecting) return;
+          mostrar(e.target);
+          pendientes.delete(e.target);
+          io.unobserve(e.target);
+        });
+      },
+      { rootMargin: '0px 0px -6% 0px', threshold: 0.06 },
+    );
+    pendientes.forEach((el) => io.observe(el));
+    const red = setTimeout(() => pendientes.forEach(mostrar), 1800);
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') setTimeout(() => pendientes.forEach(mostrar), 800);
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      io.disconnect();
+      clearTimeout(red);
+      document.removeEventListener('visibilitychange', alVolver);
+      raiz.classList.remove('landing-anim');
+    };
+  }, []);
 }
 
-export function GrupoJiroLogo({ className = "h-8 w-auto" }: { className?: string }) {
-  return <img src="/logojiro.png" alt="JIRO y Asociados" className={`${className} object-contain`} />;
+/** `#root` es height:100vh/overflow:hidden: sin `public-page` la página NO se
+ *  desplaza. En movi.digital la pone PublicPageClass; la landing también se monta
+ *  en beta y en las vistas de diseño, así que lo asegura ella misma. */
+function useEntornoLanding() {
+  useEffect(() => {
+    const raiz = document.getElementById('root');
+    const teniaClase = raiz?.classList.contains('public-page') ?? false;
+    raiz?.classList.add('public-page');
+    const fondoPrevio = document.body.style.backgroundColor;
+    document.body.style.backgroundColor = color.lienzo;
+    return () => {
+      if (!teniaClase) raiz?.classList.remove('public-page');
+      document.body.style.backgroundColor = fondoPrevio;
+    };
+  }, []);
 }
 
-// ─── RECURSOS DE MARCA ───────────────────────────────────────────────────────
-const LOGO_SEGUWALLET = '/seguwallet-logo.png';
-const AVATAR_DEMO = '/display-avatar.png';
+function useFocoCursor() {
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.matchMedia('(hover: none)').matches) return;
+    const raiz = document.documentElement;
+    let raf = 0;
+    let x = window.innerWidth / 2;
+    let y = window.innerHeight * 0.3;
+    const pintar = () => {
+      raf = 0;
+      raiz.style.setProperty('--foco-x', `${x}px`);
+      raiz.style.setProperty('--foco-y', `${y}px`);
+    };
+    const mover = (e: PointerEvent) => {
+      x = e.clientX;
+      y = e.clientY;
+      if (!raf) raf = requestAnimationFrame(pintar);
+    };
+    window.addEventListener('pointermove', mover, { passive: true });
+    pintar();
+    return () => {
+      window.removeEventListener('pointermove', mover);
+      if (raf) cancelAnimationFrame(raf);
+      raiz.style.removeProperty('--foco-x');
+      raiz.style.removeProperty('--foco-y');
+    };
+  }, []);
+}
 
-// ─── SISTEMA VISUAL (light premium) ─────────────────────────────────────────
-// Primario MOVI como único acento (blue-600). Superficies blancas, bordes finos,
-// radios 16px en cards y 10px en botones, iconos Lucide con stroke 1.5.
-const FONT = "'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif";
-const ICON = { strokeWidth: 1.5 };
-const BTN_PRIMARIO = `relative overflow-hidden inline-flex items-center justify-center gap-2 rounded-[10px] bg-blue-600 text-white font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.08),0_8px_20px_-6px_rgba(37,99,235,0.45)] hover:bg-blue-700 transition-colors duration-300 ${FOCUS}`;
-const BTN_SECUNDARIO = `inline-flex items-center justify-center gap-2 rounded-[10px] bg-white text-slate-800 font-semibold border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:border-slate-300 hover:bg-slate-50 transition-colors duration-300 ${FOCUS}`;
-const EYEBROW = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-xs font-semibold uppercase tracking-[0.08em]';
-const H2 = 'text-balance text-[32px] sm:text-[44px] lg:text-5xl font-semibold text-slate-900 tracking-[-0.03em] leading-[1.08]';
-const LEAD = 'text-lg sm:text-xl text-slate-600 leading-relaxed';
-const DOTS = { backgroundImage: 'radial-gradient(rgba(15,23,42,0.03) 1px, transparent 1px)', backgroundSize: '16px 16px' };
+/* ── Piezas base ──────────────────────────────────────────────────────────── */
 
-/** Botón/enlace con scale 0.98 al presionar. */
-function Press({ children }: { children: React.ReactNode }) {
+function Reveal({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
   const reduce = useReducedMotion();
   return (
-    <motion.span className="inline-flex w-full sm:w-auto" whileTap={reduce ? undefined : { scale: 0.98 }} transition={{ duration: 0.25, ease: EASE }}>
+    <div className={`landing-reveal ${className ?? ''}`} style={reduce ? undefined : { transitionDelay: `${delay}s` }}>
       {children}
-    </motion.span>
-  );
-}
-
-/** Brillo sutil que recorre el CTA principal. */
-function Shimmer() {
-  const reduce = useReducedMotion();
-  if (reduce) return null;
-  return (
-    <motion.span
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent skew-x-[-20deg]"
-      animate={{ x: ['0%', '400%'] }}
-      transition={{ duration: 2.6, ease: 'easeInOut', repeat: Infinity, repeatDelay: 2.4 }}
-    />
-  );
-}
-
-/** Marco de navegador para los mockups. */
-function BrowserBar({ url, status }: { url: string; status: string }) {
-  return (
-    <div className="px-4 sm:px-5 py-3 bg-slate-50/80 border-b border-slate-200/60 flex flex-wrap items-center justify-between gap-3 text-xs">
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-        <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-        <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-        <span className="ml-2 font-mono text-slate-500 bg-white px-2.5 py-0.5 rounded-md border border-slate-200/60 truncate">
-          {url}
-        </span>
-      </div>
-      <div className="flex items-center gap-1.5 font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/70">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-        <span>{status}</span>
-      </div>
     </div>
   );
 }
 
-export default function MoviProductLanding() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'tramites' | 'crm' | 'produccion' | 'notificaciones' | 'comunicados'>('tramites');
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [compact, setCompact] = useState(false);
+function Linea({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
   const reduce = useReducedMotion();
+  return (
+    <span className="landing-linea block">
+      <span className={`landing-linea-int ${className ?? ''}`} style={reduce ? undefined : { transitionDelay: `${delay}s` }}>
+        {children}
+      </span>
+    </span>
+  );
+}
 
-  // Formulario del Mockup de Agente Demo
-  const [demoFormSent, setDemoFormSent] = useState(false);
-  const [selectedInsurance, setSelectedInsurance] = useState('Seguro de Auto');
+function Magnetico({
+  children,
+  href,
+  className,
+  externo = false,
+  estilo,
+}: {
+  children: ReactNode;
+  href: string;
+  className: string;
+  externo?: boolean;
+  estilo?: CSSProperties;
+}) {
+  const reduce = useReducedMotion();
+  const x = useSpring(0, { stiffness: 260, damping: 18, mass: 0.4 });
+  const y = useSpring(0, { stiffness: 260, damping: 18, mass: 0.4 });
+  const style: CSSProperties | undefined = reduce ? estilo : { ...estilo, x, y };
+  return (
+    <motion.a
+      href={href}
+      {...(externo ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      className={className}
+      style={style}
+      onPointerMove={
+        reduce
+          ? undefined
+          : (e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              x.set(((e.clientX - (r.left + r.width / 2)) / r.width) * 12);
+              y.set(((e.clientY - (r.top + r.height / 2)) / r.height) * 9);
+            }
+      }
+      onPointerLeave={reduce ? undefined : () => { x.set(0); y.set(0); }}
+    >
+      {children}
+    </motion.a>
+  );
+}
 
-  useEffect(() => {
-    const root = document.getElementById('root');
-    root?.classList.add('public-page');
-    return () => {
-      root?.classList.remove('public-page');
-    };
-  }, []);
+function Flecha() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <path d="M2 7h9M7.5 3l4 4-4 4" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
 
-  // Navbar que se compacta al hacer scroll.
-  useEffect(() => {
-    const onScroll = () => setCompact(window.scrollY > 24);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+function FlechaSalida() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+      <path d="M2 10L10 2M10 2H4M10 2v6" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
 
-  const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
-    setMobileMenuOpen(false);
-  };
+/* ── Lenguaje gráfico propio ──────────────────────────────────────────────── */
 
-  const panel = {
-    initial: reduce ? false : { opacity: 0, y: 8 },
-    animate: { opacity: 1, y: 0 },
-    exit: reduce ? undefined : { opacity: 0, y: -8 },
-    transition: { duration: 0.25, ease: EASE },
-  } as const;
+/** Malla de puntos: fondo de profundidad, muy sutil, en SVG. */
+function MallaPuntos({ className, color: c = 'rgba(255,255,255,0.5)' }: { className?: string; color?: string }) {
+  const ids = 'malla-' + c.replace(/[^a-z0-9]/gi, '');
+  return (
+    <svg className={className} aria-hidden="true">
+      <defs>
+        <pattern id={ids} width="34" height="34" patternUnits="userSpaceOnUse">
+          <circle cx="1.6" cy="1.6" r="1.6" fill={c} />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill={`url(#${ids})`} />
+    </svg>
+  );
+}
+
+/** Órbitas: anillos concéntricos con un punto recorriendo. */
+function Orbitas({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 400 400" fill="none" aria-hidden="true">
+      <circle cx="200" cy="200" r="196" stroke="rgba(255,255,255,0.10)" />
+      <circle cx="200" cy="200" r="150" stroke="rgba(255,255,255,0.08)" />
+      <circle cx="200" cy="200" r="104" stroke="rgba(255,255,255,0.07)" />
+      <circle cx="200" cy="200" r="58" stroke="rgba(53,214,240,0.20)" />
+      <g className="landing-orbita">
+        <circle cx="200" cy="4" r="5" fill={color.cian} />
+      </g>
+      <g className="landing-orbita-2">
+        <circle cx="350" cy="200" r="4" fill={color.azulElectrico} />
+      </g>
+    </svg>
+  );
+}
+
+/** Ola de transición entre secciones. */
+function Ola({ className, relleno = color.lienzo }: { className?: string; relleno?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 44c180 46 330 62 520 44 190-18 300-58 470-58s280 40 450 62v28H0V44z" fill={relleno} />
+    </svg>
+  );
+}
+
+/** Línea de conexión animada: une dos bloques del bento. */
+function Conector({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 120 40" fill="none" aria-hidden="true">
+      <path d="M2 20h116" stroke={color.linea} strokeWidth="1.5" strokeDasharray="4 5" />
+      <circle r="3.5" fill={color.azul}>
+        <animate attributeName="cx" values="2;116;2" dur="6s" repeatCount="indefinite" />
+        <animate attributeName="cy" values="20;20;20" dur="6s" repeatCount="indefinite" />
+      </circle>
+    </svg>
+  );
+}
+
+/** Gráfica de barras: crece al entrar en pantalla, en SVG/CSS puro. */
+function GraficaBarras({ valores, className, tono = color.azul }: { valores: number[]; className?: string; tono?: string }) {
+  return (
+    <div className={`flex h-[92px] items-end gap-[5px] ${className ?? ''}`} aria-hidden="true">
+      {valores.map((v, i) => (
+        <motion.span
+          key={i}
+          className="block w-full rounded-t-[4px]"
+          style={{ background: tono, minHeight: 4 }}
+          initial={{ height: '6%' }}
+          whileInView={{ height: `${v}%` }}
+          viewport={{ once: true, amount: 0.4 }}
+          transition={{ duration: 0.7, delay: i * 0.05, ease: tok.curva }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Barra de progreso hacia una meta (ilustrativa). */
+function ProgresoMeta({ pct, className }: { pct: number; className?: string }) {
+  return (
+    <div className={`h-1.5 overflow-hidden rounded-full bg-black/10 ${className ?? ''}`} aria-hidden="true">
+      <motion.span
+        className="block h-full rounded-full"
+        style={{ background: degradado.boton }}
+        initial={{ width: '4%' }}
+        whileInView={{ width: `${pct}%` }}
+        viewport={{ once: true, amount: 0.4 }}
+        transition={{ duration: 1, ease: tok.curva }}
+      />
+    </div>
+  );
+}
+
+/* ── Mini-interfaces del producto (lo que anima es la interfaz, no un adorno) ── */
+
+function Ventana({ titulo, children, className }: { titulo: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={`overflow-hidden rounded-[14px] border border-[#EAEAF1] bg-white ${className ?? ''}`}>
+      <div className="flex items-center gap-2 border-b border-[#F0F0F5] bg-[#FAFAFC] px-3 py-2">
+        <span className="h-[6px] w-[6px] rounded-full bg-[#E2E2EA]" />
+        <span className="h-[6px] w-[6px] rounded-full bg-[#E2E2EA]" />
+        <span className="ml-1 truncate text-[10.5px] text-[#8A8F9C]">{titulo}</span>
+      </div>
+      <div className="p-3">{children}</div>
+    </div>
+  );
+}
+
+/** Trámites: línea de seguimiento con los estados reales de la app. */
+function UITramites() {
+  const filas = [
+    { folio: 'TK4A92F', t: 'Emisión de póliza de auto', e: 'Póliza emitida', tono: color.ok },
+    { folio: 'TK7C11B', t: 'Cotización Gastos Médicos', e: 'En revisión', tono: color.aviso },
+    { folio: 'TK2E8D0', t: 'Endoso de cambio de placas', e: 'Esperando documentos', tono: color.azul },
+  ];
+  return (
+    <Ventana titulo="Trámites · seguimiento">
+      <ul className="relative pl-5">
+        <span className="absolute left-[6px] top-2 bottom-2 w-px bg-[#E7E7EE]" aria-hidden="true" />
+        {filas.map((f) => (
+          <li key={f.folio} className="relative py-2">
+            <span className="absolute -left-5 top-[13px] h-2 w-2 rounded-full" style={{ background: f.tono }} aria-hidden="true" />
+            <p className="text-[12.5px] font-medium text-[#0B0F1A]">{f.t}</p>
+            <p className="mt-0.5 flex items-center gap-2 text-[11px] text-[#6C7280]">
+              <span className="tabular-nums">{f.folio}</span>·<span style={{ color: f.tono }}>{f.e}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Ventana>
+  );
+}
+
+/** Notificaciones: burbuja de WhatsApp y aviso por correo. */
+function UINotificaciones() {
+  return (
+    <Ventana titulo="Notificaciones · WhatsApp y correo">
+      <div className="space-y-2">
+        <div className="max-w-[92%] rounded-2xl rounded-tl-sm bg-[#EAF7EF] p-2.5">
+          <p className="text-[11px] font-medium text-[#0B0F1A]">Tu póliza fue emitida</p>
+          <p className="mt-0.5 text-[10.5px] leading-[1.45] text-[#4A5060]">
+            Ya puedes consultar tu póliza y descargar el recibo en Seguwallet.
+          </p>
+          <p className="mt-1 text-right text-[9.5px] text-[#8A8F9C]">09:41</p>
+        </div>
+        <div className="flex items-start gap-2 rounded-xl border border-[#EEF0F6] p-2.5">
+          <span className="mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-lg bg-[#EEF5FC] text-[#0E23E2]">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+              <rect x="1.4" y="2.8" width="10.2" height="7.4" rx="1.8" stroke="currentColor" strokeWidth="1.2" />
+              <path d="M2.2 3.8L6.5 6.9l4.3-3.1" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+          </span>
+          <div>
+            <p className="text-[11px] font-medium text-[#0B0F1A]">Cambio de estatus por correo</p>
+            <p className="mt-0.5 text-[10.5px] text-[#4A5060]">TC-4471 · Renovación · carpeta de operaciones</p>
+          </div>
+        </div>
+      </div>
+    </Ventana>
+  );
+}
+
+/** CRM: cartera con vigencias. */
+function UICRM() {
+  const gente = [
+    ['MT', 'María Elena Torres', 'Auto · renovación'],
+    ['JA', 'Jorge Amaya Ruiz', 'Vida y ahorro'],
+    ['FA', 'Flotillas Altamirano', '5 unidades'],
+  ];
+  return (
+    <Ventana titulo="Mi CRM · cartera">
+      <ul className="space-y-2">
+        {gente.map(([ini, n, d], i) => (
+          <motion.li
+            key={n}
+            className="flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 transition-colors duration-200 hover:bg-[#F7F8FF]"
+            initial={false}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.4, delay: i * 0.06, ease: tok.curva }}
+          >
+            <span className="grid h-7 w-7 flex-none place-items-center rounded-full bg-[#EEF5FC] text-[10.5px] font-medium text-[#0E23E2]">
+              {ini}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[12px] font-medium text-[#0B0F1A]">{n}</p>
+              <p className="truncate text-[10.5px] text-[#6C7280]">{d}</p>
+            </div>
+          </motion.li>
+        ))}
+      </ul>
+    </Ventana>
+  );
+}
+
+/** Producción: gráfica y avance contra meta. */
+function UIProduccion() {
+  return (
+    <Ventana titulo="Central de producción">
+      <p className="text-[10.5px] text-[#6C7280]">Producción por mes · ejemplo</p>
+      <GraficaBarras valores={[52, 68, 47, 81, 63, 90, 58, 74]} className="mt-2" />
+      <div className="mt-3 flex items-center justify-between text-[10.5px] text-[#6C7280]">
+        <span>Avance contra meta</span>
+        <span className="tabular-nums text-[#0E23E2]">78%</span>
+      </div>
+      <ProgresoMeta pct={78} className="mt-1.5" />
+    </Ventana>
+  );
+}
+
+/** Página web: vista previa real de la página de un asesor. */
+function UIWeb() {
+  return (
+    <div className="overflow-hidden rounded-[14px] border border-[#EAEAF1] bg-white">
+      <div className="flex items-center gap-2 border-b border-[#F0F0F5] bg-[#FAFAFC] px-3 py-2">
+        <span className="h-[6px] w-[6px] rounded-full bg-[#E2E2EA]" />
+        <span className="h-[6px] w-[6px] rounded-full bg-[#E2E2EA]" />
+        <span className="ml-1 truncate text-[10.5px] text-[#8A8F9C]">agentedeseguros.website/ejemplo</span>
+      </div>
+      <img
+        src="/capturas/pagina-asesor.webp"
+        alt="Vista previa de la página web de un asesor"
+        width={1280}
+        height={900}
+        loading="lazy"
+        decoding="async"
+        className="block h-[132px] w-full object-cover object-top"
+      />
+    </div>
+  );
+}
+
+/** Comunicados: pieza editorial. */
+function UIComunicados() {
+  return (
+    <Ventana titulo="Comunicados JIRO">
+      <div className="flex gap-3">
+        <span className="h-14 w-14 flex-none rounded-xl" style={{ background: degradado.boton }} aria-hidden="true" />
+        <div>
+          <p className="text-[11px] font-medium text-[#0E23E2]">Circular oficial</p>
+          <p className="mt-1 text-[12px] font-medium leading-[1.4] text-[#0B0F1A]">Incentivos y campañas comerciales de la red</p>
+          <p className="mt-1 text-[10.5px] text-[#6C7280]">Emitido por Grupo JIRO</p>
+        </div>
+      </div>
+    </Ventana>
+  );
+}
+
+/** Inteligencia artificial: interfaz de conversación (asistente Chava). */
+function UIIA() {
+  return (
+    <Ventana titulo="Asistente Chava · demostración">
+      <div className="space-y-2">
+        <div className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-[#0E23E2] p-2.5">
+          <p className="text-[10.5px] leading-[1.45] text-white">¿Qué documentos pide un endoso de cambio de placas?</p>
+        </div>
+        <div className="max-w-[90%] rounded-2xl rounded-tl-sm bg-[#F2F4FA] p-2.5">
+          <p className="text-[10.5px] leading-[1.45] text-[#0B0F1A]">
+            Factura, tarjeta de circulación y las placas nuevas. Te dejo los formatos en el trámite TK2E8D0.
+          </p>
+        </div>
+      </div>
+    </Ventana>
+  );
+}
+
+/** Publicidad: materiales listos para redes. */
+function UIPublicidad() {
+  const piezas = [
+    ['#EEF5FC', color.azul],
+    ['#EDF7F0', color.ok],
+    ['#F7EFFE', '#7A5AF8'],
+  ];
+  return (
+    <Ventana titulo="Publicidad · materiales">
+      <div className="grid grid-cols-3 gap-2">
+        {piezas.map(([fondo, tono], i) => (
+          <motion.span
+            key={i}
+            className="grid h-16 place-items-center rounded-xl"
+            style={{ background: fondo }}
+            initial={false}
+            animate={{ scale: 1 }}
+            transition={{ duration: 0.3, delay: i * 0.06 }}
+            aria-hidden="true"
+          >
+            <span className="h-7 w-7 rounded-lg" style={{ background: tono, opacity: 0.85 }} />
+          </motion.span>
+        ))}
+      </div>
+    </Ventana>
+  );
+}
+
+/** Tareas: lista con palomeo animado. */
+function UITareas() {
+  const tareas: [string, boolean][] = [['Enviar propuesta de flotillas', true], ['Llamar a renovación de marzo', false]];
+  return (
+    <Ventana titulo="Tareas">
+      <ul className="space-y-2.5">
+        {tareas.map(([t, hecha], i) => (
+          <motion.li
+            key={t}
+            className="flex items-center gap-2.5"
+            initial={false}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.5, delay: i * 0.08 }}
+          >
+            <span
+              className={`grid h-5 w-5 flex-none place-items-center rounded-md border ${hecha ? 'border-transparent' : 'border-[#D6DAE6]'}`}
+              style={hecha ? { background: degradado.boton } : undefined}
+              aria-hidden="true"
+            >
+              {hecha && (
+                <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                  <path d="M2 5.6l2.3 2.3L9 3.2" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </span>
+            <span className={`text-[12px] ${hecha ? 'text-[#8A8F9C] line-through' : 'text-[#0B0F1A]'}`}>{t}</span>
+          </motion.li>
+        ))}
+      </ul>
+    </Ventana>
+  );
+}
+
+/** Espacio JIRO: documentos institucionales. */
+function UIEspacio() {
+  const docs = [['PDF', 'Manual de marca'], ['XLS', 'Tarifario vigente'], ['DOC', 'Formatos de trámite']];
+  return (
+    <Ventana titulo="Espacio JIRO · recursos">
+      <ul className="space-y-2">
+        {docs.map(([tipo, nombre]) => (
+          <li key={nombre} className="flex items-center gap-2.5">
+            <span className="grid h-6 w-9 flex-none place-items-center rounded-md bg-[#ECF2FE] text-[9.5px] font-medium text-[#0E23E2]">
+              {tipo}
+            </span>
+            <span className="truncate text-[11.5px] text-[#0B0F1A]">{nombre}</span>
+          </li>
+        ))}
+      </ul>
+    </Ventana>
+  );
+}
+
+/** Store: piezas y herramientas para el negocio. */
+function UIStore() {
+  const items = [['Plantilla', 'Recibo de pago'], ['Diseño', 'Post de renovación'], ['Herramienta', 'Calculadora de prima']];
+  return (
+    <Ventana titulo="MOVI Store">
+      <ul className="grid grid-cols-3 gap-2">
+        {items.map(([tipo, nombre]) => (
+          <li key={nombre} className="rounded-xl border border-[#EEF0F6] p-2">
+            <span className="block h-10 rounded-lg bg-[#F4F7FD]" aria-hidden="true" />
+            <p className="mt-1.5 text-[9.5px] text-[#6C7280]">{tipo}</p>
+            <p className="text-[10.5px] font-medium leading-tight text-[#0B0F1A]">{nombre}</p>
+          </li>
+        ))}
+      </ul>
+    </Ventana>
+  );
+}
+
+/* ── Contenido (del sitio en vivo, sin cambios) ───────────────────────────── */
+
+const NAV = [
+  { label: 'Inicio', href: '#inicio' },
+  { label: 'Módulos', href: '#modulos' },
+  { label: 'Beneficios', href: '#beneficios' },
+  { label: 'Ecosistema', href: '#ecosistema' },
+  { label: 'Ayuda', href: '#ayuda' },
+];
+
+type Modulo = {
+  t: string;
+  d: string;
+  tamano: 'ancho' | 'alto' | 'normal';
+  tinte: string;
+  visual: ReactNode;
+};
+
+const MODULOS: Modulo[] = [
+  { t: 'Control de trámites', d: 'Monitorea cotizaciones, emisiones, cancelaciones y endosos con asignación directa al equipo de operaciones de Grupo JIRO.', tamano: 'ancho', tinte: color.tinteAzul, visual: <UITramites /> },
+  { t: 'Notificaciones por WhatsApp y correo', d: 'Avisos automáticos a tus clientes cuando su póliza o su recibo cambia de estado.', tamano: 'normal', tinte: color.tinteMenta, visual: <UINotificaciones /> },
+  { t: 'Mi CRM', d: 'Historial de prospectos, clientes y vigencias para asegurar renovaciones y ventas cruzadas.', tamano: 'normal', tinte: color.tinteCielo, visual: <UICRM /> },
+  { t: 'Central de producción y comisiones', d: 'Consulta tus comisiones quincenales, recibos cobrados y bonos con total claridad y exactitud.', tamano: 'alto', tinte: color.tinteAzul, visual: <UIProduccion /> },
+  { t: 'Mi página web', d: 'Sitio web profesional con tu nombre y cotizadores integrados que envían los leads directo a tu CRM.', tamano: 'normal', tinte: color.tinteCielo, visual: <UIWeb /> },
+  { t: 'Comunicados JIRO', d: 'Circulares oficiales, incentivos y campañas comerciales emitidas directamente por Grupo JIRO.', tamano: 'normal', tinte: color.tinteLavanda, visual: <UIComunicados /> },
+  { t: 'Inteligencia artificial', d: 'Asistentes y herramientas para ser más productivo.', tamano: 'normal', tinte: color.tinteLavanda, visual: <UIIA /> },
+  { t: 'Publicidad', d: 'Materiales y campañas listos para tus redes.', tamano: 'normal', tinte: color.tinteAzul, visual: <UIPublicidad /> },
+  { t: 'Tareas', d: 'Organiza y da seguimiento a tus actividades.', tamano: 'normal', tinte: color.tinteMenta, visual: <UITareas /> },
+  { t: 'Espacio JIRO', d: 'Recursos, documentos y material institucional.', tamano: 'normal', tinte: color.tinteCielo, visual: <UIEspacio /> },
+];
+
+/** Store cierra la sección como banda a todo lo ancho: la retícula queda llena
+ *  (una tarjeta doble + diez sencillas = tres filas exactas de cuatro). */
+const MODULO_CIERRE: Modulo = {
+  t: 'Store',
+  d: 'Plantillas, diseños y herramientas para tu negocio.',
+  tamano: 'ancho',
+  tinte: color.tinteAzul,
+  visual: <UIStore />,
+};
+
+const PANTALLAS = [
+  { clave: 'oficina', titulo: 'Tu oficina, en el bolsillo', bajada: 'Producción, metas y convención de un vistazo.' },
+  { clave: 'tramites', titulo: 'Todos tus trámites, en tiempo real', bajada: 'Emisiones, endosos y renovaciones con seguimiento.' },
+  { clave: 'colaboracion', titulo: 'Colabora con Mesa de Control', bajada: 'Comentarios, archivos y menciones en cada trámite.' },
+  { clave: 'comisiones', titulo: 'Tus comisiones, claras y a tiempo', bajada: 'Detalle por aseguradora y por póliza.' },
+  { clave: 'cotizador', titulo: 'Cotiza y comparte en minutos', bajada: 'Compara aseguradoras y envía el comparativo a tu cliente.' },
+];
+
+const PREGUNTAS: { q: string; a: string; enlace?: string }[] = [
+  {
+    q: '¿Cómo accedo a MOVI Digital / Mi Oficina Virtual?',
+    a: 'Si eres agente activo de Grupo JIRO, tu cuenta ya se encuentra habilitada. Puedes ingresar directamente desde',
+    enlace: '/login',
+  },
+  { q: '¿Tiene algún costo para los asesores de Grupo JIRO?', a: 'No. MOVI Digital, tu página web personalizada, Seguwallet y Seguros Education son beneficios tecnológicos 100% gratuitos y exclusivos para la fuerza de ventas de Grupo JIRO.' },
+  { q: '¿Cómo obtengo y configuro mi Página Web personalizada?', a: 'Dentro de tu Oficina Virtual en MOVI, ingresa a «Mi Marca» y «Mi Página Web». Podrás elegir tu slug personalizado (ej. agentedeseguros.website/tu-nombre) y seleccionar tus ramos.' },
+  { q: '¿Cómo recibo las alertas de prospectos y cambios de trámites?', a: 'El sistema está conectado a un Gateway automático de WhatsApp y correo. Cuando un cliente cotiza en tu web o cuando un trámite es emitido, recibes una notificación inmediata.' },
+];
+
+const PIE_MODULOS: [string, string][] = [
+  ['Control de Trámites', '#modulos'],
+  ['Mi CRM de Asesor', '#modulos'],
+  ['Central de Producción', '#modulos'],
+  ['Mi Página Web', '#beneficios'],
+];
+
+const PIE_ECOSISTEMA: [string, string][] = [
+  ['Ingresar al Portal', '/login'],
+  ['Seguwallet', 'https://seguwallet.mx'],
+  ['Seguros Education', 'https://seguros.education'],
+  ['Grupo JIRO', 'https://www.grupojiro.com'],
+];
+
+/* ── Logos oficiales (sin redibujar) ──────────────────────────────────────── */
+
+export function MoviOfficialLogo({ className = 'h-10 w-auto', fondoOscuro = false }: { className?: string; fondoOscuro?: boolean }) {
+  return <img src={fondoOscuro ? '/movirecurso_2.png' : '/movirecurso_1.png'} alt="movi.digital" className={`${className} object-contain`} />;
+}
+
+export function GrupoJiroLogo({ className = 'h-8 w-auto', claro = false }: { className?: string; claro?: boolean }) {
+  return <img src="/logojiro.png" alt="Grupo JIRO" className={`${className} object-contain ${claro ? 'brightness-0 invert' : ''}`} />;
+}
+
+/* ── Página ───────────────────────────────────────────────────────────────── */
+
+export default function MoviProductLanding() {
+  const reduce = useReducedMotion();
+  useRevelar();
+  useFocoCursor();
+  useEntornoLanding();
+
+  const [cabeceraSolida, setCabeceraSolida] = useState(false);
+  const { scrollY, scrollYProgress } = useScroll();
+  const progreso = useSpring(scrollYProgress, { stiffness: 120, damping: 24, mass: 0.3 });
+  useMotionValueEvent(scrollY, 'change', (v) => setCabeceraSolida(v > 24));
+
+  /** Narrativa del scroll: la sección del producto fija el teléfono y cambia de
+   *  pantalla según el avance. El desplazamiento sigue siendo del usuario. */
+  const productoRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress: avanceProducto } = useScroll({ target: productoRef, offset: ['start center', 'end center'] });
+  const [pantalla, setPantalla] = useState(0);
+  useMotionValueEvent(avanceProducto, 'change', (v) => {
+    const i = Math.min(PANTALLAS.length - 1, Math.max(0, Math.floor(v * PANTALLAS.length)));
+    setPantalla(i);
+  });
+
+  const heroRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress: avanceHero } = useScroll({ target: heroRef, offset: ['start end', 'end start'] });
+  const sube = useTransform(avanceHero, [0, 1], [ambiente.parallax, -ambiente.parallax]);
+  const gira = useTransform(avanceHero, [0, 0.5, 1], [6, 0, -4]);
+  const escala = useTransform(avanceHero, [0, 0.5, 1], [0.97, 1, 0.99]);
+
+  const [abierta, setAbierta] = useState<number | null>(0);
 
   return (
     <>
@@ -167,1078 +669,600 @@ export default function MoviProductLanding() {
         <title>MOVI Digital · Mi Oficina Virtual | Grupo JIRO</title>
         <meta
           name="description"
-          content="MOVI Digital es la plataforma exclusiva de gestión para agentes de seguros de Grupo JIRO. Control de trámites, CRM, comisiones, tu web personalizada y notificaciones."
-        />
-        <meta
-          name="keywords"
-          content="MOVI Digital, Mi Oficina Virtual, Grupo JIRO, agentes de seguros, CRM para agentes, control de tramites, comisiones seguros, Seguwallet, Seguros Education"
+          content="MOVI Digital es la plataforma de gestión operativa y comercial exclusiva de Grupo JIRO para su red de agentes de seguros: trámites, CRM, comisiones, producción y tu página web."
         />
         <link rel="canonical" href="https://movi.digital/" />
-
-        {/* Open Graph */}
         <meta property="og:type" content="website" />
-        <meta property="og:title" content="MOVI Digital · Mi Oficina Virtual | Grupo JIRO" />
-        <meta
-          property="og:description"
-          content="La plataforma digital concisa y de vanguardia para la red de agentes de Grupo JIRO."
-        />
+        <meta property="og:title" content="MOVI Digital · Mi Oficina Virtual" />
+        <meta property="og:description" content="La plataforma exclusiva de Grupo JIRO para agentes de seguros." />
         <meta property="og:url" content="https://movi.digital/" />
-
-        {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="MOVI Digital · Mi Oficina Virtual | Grupo JIRO" />
-        <meta
-          name="twitter:description"
-          content="Gestión comercial y operativa para agentes de seguros."
-        />
       </Helmet>
 
-      {/* El CSS global le pone la fuente de display a h1–h6; en esta página todo es Inter. */}
-      <style>{`.movi-landing h1, .movi-landing h2, .movi-landing h3, .movi-landing h4, .movi-landing h5 { font-family: inherit; }`}</style>
+      <style>{`
+        .landing-anim .landing-reveal{opacity:0;transform:translateY(18px);transition:opacity ${tok.aparicion}s cubic-bezier(.2,.7,.3,1),transform ${tok.aparicion}s cubic-bezier(.2,.7,.3,1)}
+        .landing-anim .landing-reveal.is-in{opacity:1;transform:none}
+        .landing-anim .landing-linea-int{transform:translateY(108%);transition:transform ${tok.entradaHero}s cubic-bezier(.2,.7,.3,1)}
+        .landing-anim .landing-linea.is-in .landing-linea-int{transform:none}
+        .landing-marquesina-track{animation:landing-marquesina 44s linear infinite}
+        .landing-marquesina:hover .landing-marquesina-track{animation-play-state:paused}
+        @keyframes landing-marquesina{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+        .landing-aurora{animation:landing-aurora 26s ease-in-out infinite}
+        .landing-aurora-2{animation:landing-aurora 34s ease-in-out infinite reverse}
+        @keyframes landing-aurora{0%,100%{transform:translate3d(-5%,0,0) scale(1)}50%{transform:translate3d(7%,-5%,0) scale(1.16)}}
+        .landing-flota{animation:landing-flota ${ambiente.flotacion} ease-in-out infinite}
+        @keyframes landing-flota{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+        .landing-flota-2{animation:landing-flota ${ambiente.flotacionLenta} ease-in-out infinite reverse}
+        .landing-orbita{transform-origin:200px 200px;animation:landing-giro 22s linear infinite}
+        .landing-orbita-2{transform-origin:200px 200px;animation:landing-giro 34s linear infinite reverse}
+        @keyframes landing-giro{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+        .landing-ola{animation:landing-ola 16s ease-in-out infinite}
+        @keyframes landing-ola{0%,100%{transform:translateX(0)}50%{transform:translateX(-20px)}}
+        .landing-latido{animation:landing-latido 2.6s ease-in-out infinite}
+        @keyframes landing-latido{0%,100%{opacity:.4;transform:scale(1)}50%{opacity:1;transform:scale(1.35)}}
+        .landing-barrido{animation:landing-barrido 7.5s ease-in-out infinite}
+        @keyframes landing-barrido{0%,62%{transform:translateX(0);opacity:0}70%{opacity:.8}100%{transform:translateX(540%);opacity:0}}
+        .landing-foco{background:radial-gradient(560px circle at var(--foco-x,50%) var(--foco-y,30%),rgba(53,214,240,0.13),transparent 62%)}
+        @media (prefers-reduced-motion:reduce){
+          .landing-marquesina-track,.landing-aurora,.landing-aurora-2,.landing-flota,.landing-flota-2,.landing-orbita,.landing-orbita-2,.landing-ola,.landing-latido,.landing-barrido{animation:none}
+          .landing-foco{display:none}
+        }
+      `}</style>
 
-      <div
-        className="movi-landing min-h-screen bg-[#FAFBFC] text-slate-900 selection:bg-blue-600 selection:text-white antialiased overflow-x-hidden"
-        style={{ fontFamily: FONT }}
-      >
+      <div className="movi-landing min-h-screen overflow-x-hidden bg-[#FBFBFD] font-sans text-[#0B0F1A] antialiased">
+        <motion.div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-[2px] origin-left" style={{ background: degradado.boton, ...(reduce ? {} : { scaleX: progreso }) }} />
+        <div aria-hidden="true" className="landing-foco pointer-events-none fixed inset-0 z-0" />
 
-        {/* ─── 1. NAVBAR STICKY CON BLUR ─────────────────────────────────── */}
-        <header
-          className={`fixed top-0 left-0 right-0 z-50 border-b transition-[background-color,border-color,box-shadow] duration-300 backdrop-blur-xl ${
-            compact
-              ? 'bg-white/70 border-slate-200/60 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.10)]'
-              : 'bg-white/70 border-transparent'
-          }`}
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className={`flex items-center justify-between transition-[height] duration-300 ${compact ? 'h-16' : 'h-16 sm:h-20'}`}>
+        {/* ═══ Hero editorial ═════════════════════════════════════════════ */}
+        <div className="relative overflow-hidden" style={{ background: degradado.profundo }}>
+          <MallaPuntos className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.16]" color="rgba(255,255,255,0.6)" />
+          <Orbitas className="landing-pulso pointer-events-none absolute -right-[18%] top-[-6%] h-[46rem] w-[46rem] opacity-40" />
+          <div aria-hidden="true" className="landing-aurora pointer-events-none absolute -left-40 -top-40 h-[44rem] w-[44rem] rounded-full blur-[110px]" style={{ background: degradado.auroraCian }} />
+          <div aria-hidden="true" className="landing-aurora-2 pointer-events-none absolute -right-32 top-24 h-[36rem] w-[36rem] rounded-full blur-[120px]" style={{ background: degradado.auroraAzul }} />
 
-              {/* Logos Oficiales: MOVI Digital + Grupo JIRO */}
-              <div className="flex items-center gap-3 sm:gap-4">
-                <a
-                  href="#inicio"
-                  onClick={(e) => { e.preventDefault(); scrollTo('inicio'); }}
-                  className={`flex items-center rounded-lg ${FOCUS}`}
-                >
-                  <MoviOfficialLogo className={`w-auto transition-[height] duration-300 ${compact ? 'h-8' : 'h-8 sm:h-9'}`} />
-                </a>
-                <div className="h-6 w-px bg-slate-200 hidden sm:block" />
-                <a
-                  href="https://www.grupojiro.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`hidden sm:flex items-center rounded-lg hover:opacity-80 transition-opacity ${FOCUS}`}
-                >
-                  <GrupoJiroLogo className={`w-auto transition-[height] duration-300 ${compact ? 'h-8' : 'h-8 sm:h-10'}`} />
-                </a>
-              </div>
-
-              {/* Menú de Navegación */}
-              <nav className="hidden lg:flex items-center gap-1">
-                {[
-                  { label: 'Beneficios y Módulos', id: 'funciones' },
-                  { label: 'Tu Página Web', id: 'mi-web' },
-                  { label: 'Herramientas', id: 'herramientas' },
-                  { label: 'Preguntas Frecuentes', id: 'faq' },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => scrollTo(item.id)}
-                    className={`px-3.5 py-2 rounded-[10px] text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 transition-colors cursor-pointer ${FOCUS}`}
-                  >
-                    {item.label}
-                  </button>
+          {/* Cabecera: sticky con transición de fondo al hacer scroll */}
+          <header
+            className={`sticky top-0 z-40 transition-[background-color,backdrop-filter,border-color] duration-300 ${
+              cabeceraSolida ? 'border-b border-white/12 bg-[rgba(4,16,63,0.82)] backdrop-blur-xl' : 'border-b border-transparent'
+            }`}
+          >
+            <div className={`${espacio.contenedor} flex h-[74px] items-center gap-5 lg:gap-9`}>
+              <a href="#inicio" className={`flex items-center gap-3 ${foco}`} aria-label="MOVI Digital, inicio">
+                <MoviOfficialLogo className="h-[30px] w-auto" fondoOscuro={cabeceraSolida} />
+                <span className="h-5 w-px bg-white/25" aria-hidden="true" />
+                <GrupoJiroLogo className="h-[24px] w-auto" claro />
+              </a>
+              <nav className="ml-auto hidden items-center gap-7 lg:flex" aria-label="Secciones">
+                {NAV.map((n) => (
+                  <a key={n.href} href={n.href} className={`relative py-3 text-[14.5px] font-medium text-white/80 transition-colors duration-200 hover:text-white ${foco}`}>
+                    {n.label}
+                  </a>
                 ))}
               </nav>
-
-              {/* Botón Ingresar */}
-              <div className="hidden sm:flex items-center gap-3">
-                <Press>
-                  <a href="https://app.movi.digital/login" className={`${BTN_PRIMARIO} px-5 py-2.5 text-sm`}>
-                    <Lock className="w-4 h-4" {...ICON} />
-                    <span>Ingresar</span>
+              <a href="/login" className={`ml-auto hidden rounded-full px-[18px] py-3 text-[14.5px] font-medium text-white lg:inline-flex ${foco}`} style={{ background: degradado.boton, boxShadow: sombra.boton }}>
+                Ingresar <Flecha />
+              </a>
+              <details className="group relative ml-auto lg:hidden">
+                <summary className={`flex cursor-pointer list-none items-center gap-2 rounded-full border border-white/30 bg-white/10 px-[18px] py-3 text-[14.5px] font-medium text-white backdrop-blur-sm [&::-webkit-details-marker]:hidden ${foco}`}>
+                  Menú
+                  <span className="relative inline-block h-2 w-3.5" aria-hidden="true">
+                    <span className="absolute left-0 top-0 h-[1.5px] w-3.5 bg-current transition-transform duration-200 group-open:translate-y-[3.2px] group-open:rotate-45" />
+                    <span className="absolute bottom-0 left-0 h-[1.5px] w-3.5 bg-current transition-transform duration-200 group-open:-translate-y-[3.2px] group-open:-rotate-45" />
+                  </span>
+                </summary>
+                <nav className="absolute left-0 right-0 top-full grid border-t border-white/15 bg-[#04103F] px-[clamp(20px,5vw,64px)] pb-5 pt-3" aria-label="Secciones">
+                  {NAV.map((n) => (
+                    <a key={n.href} href={n.href} className={`border-b border-white/10 py-3.5 text-[16px] font-medium text-white ${foco}`}>
+                      {n.label}
+                    </a>
+                  ))}
+                  <a href="/login" className={`py-3.5 text-[16px] font-medium text-[#35D6F0] ${foco}`}>
+                    Ingresar
                   </a>
-                </Press>
-              </div>
-
-              {/* Mobile toggle */}
-              <button
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className={`lg:hidden p-2 rounded-[10px] text-slate-700 hover:bg-slate-100 transition-colors ${FOCUS}`}
-                aria-label="Abrir menú"
-                aria-expanded={mobileMenuOpen}
-              >
-                {mobileMenuOpen ? <X className="w-6 h-6" {...ICON} /> : <Menu className="w-6 h-6" {...ICON} />}
-              </button>
-
+                </nav>
+              </details>
             </div>
-          </div>
+          </header>
 
-          {/* Menú móvil */}
-          <AnimatePresence>
-            {mobileMenuOpen && (
-              <motion.div
-                initial={reduce ? false : { opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reduce ? undefined : { opacity: 0, y: -8 }}
-                transition={{ duration: 0.25, ease: EASE }}
-                className="lg:hidden border-t border-slate-200/60 bg-white/95 backdrop-blur-xl px-5 py-6 space-y-4 shadow-[0_16px_40px_-12px_rgba(15,23,42,0.15)]"
-              >
-                <div className="space-y-1">
-                  {[
-                    { label: 'Beneficios y Módulos', id: 'funciones' },
-                    { label: 'Tu Página Web (Ejemplo en Vivo)', id: 'mi-web' },
-                    { label: 'Herramientas', id: 'herramientas' },
-                    { label: 'Preguntas Frecuentes', id: 'faq' }
-                  ].map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => scrollTo(item.id)}
-                      className={`block w-full text-left px-4 py-3 text-base font-medium text-slate-700 hover:bg-slate-50 hover:text-blue-600 rounded-[10px] transition-colors ${FOCUS}`}
-                    >
-                      {item.label}
-                    </button>
+          <section id="inicio" className={`${espacio.contenedor} relative z-20 grid items-center gap-[clamp(36px,5vw,80px)] pb-[clamp(72px,9vw,124px)] pt-[clamp(20px,3vw,48px)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]`}>
+            <div className="relative">
+              <Reveal>
+                <p className="text-[13.5px] font-medium tracking-[0.02em] text-[#8DE9FA]">MOVI Digital</p>
+              </Reveal>
+
+              <h1 className={`mt-4 font-display font-medium text-white ${tipografia.h1} ${tipografia.titular}`}>
+                <Linea>Tu oficina virtual.</Linea>
+                <Linea delay={tok.desfase}>
+                  Todo en un{' '}
+                  <span className="relative inline-block rounded-[0.9rem] px-3 py-1 align-middle text-[0.92em] text-[#04103F]" style={{ background: degradado.resalte }}>
+                    solo lugar.
+                  </span>
+                </Linea>
+              </h1>
+
+              <Reveal delay={0.24}>
+                <p className="mt-6 max-w-[40ch] text-[clamp(1rem,1.3vw,1.15rem)] leading-[1.55] text-white/75">
+                  La plataforma exclusiva de Grupo JIRO para agentes de seguros.
+                </p>
+              </Reveal>
+
+              <Reveal delay={0.32}>
+                <div className="mt-9 flex flex-wrap items-center gap-x-4 gap-y-3">
+                  <Magnetico href="/login" className={`inline-flex items-center justify-center gap-2.5 rounded-full px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white ${foco}`} estilo={{ background: degradado.boton, boxShadow: sombra.boton }}>
+                    Ingresar <Flecha />
+                  </Magnetico>
+                  <Magnetico href="https://agentedeseguros.website/ejemplo" externo className={`inline-flex items-center justify-center gap-2.5 rounded-full border border-white/30 bg-white/10 px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white backdrop-blur-sm transition-colors duration-200 hover:bg-white/20 ${foco}`}>
+                    Ver página web de ejemplo <FlechaSalida />
+                  </Magnetico>
+                </div>
+              </Reveal>
+            </div>
+
+            {/* Composición: interfaces reales flotando alrededor del teléfono */}
+            <div ref={heroRef} className="relative mx-auto w-full max-w-[340px] [perspective:1500px] lg:max-w-[380px]">
+              <Reveal delay={0.1}>
+                <motion.div style={reduce ? undefined : { y: sube, rotateX: gira, scale: escala, transformStyle: 'preserve-3d' }}>
+                  <div className="rounded-[2.4rem] border border-white/25 bg-[#0B0F1A] p-[6px] shadow-[0_40px_90px_-30px_rgba(4,16,63,0.9)]">
+                    <div className="relative overflow-hidden rounded-[2rem] bg-white">
+                      <img
+                        src="/capturas/movi/oficina.webp"
+                        alt="Pantalla de inicio de MOVI Digital"
+                        width={810}
+                        height={1352}
+                        className="block h-auto w-full"
+                        loading="eager"
+                        decoding="async"
+                      />
+                      <span aria-hidden="true" className="landing-barrido pointer-events-none absolute inset-y-0 -left-1/3 w-1/3" style={{ background: 'linear-gradient(100deg,transparent,rgba(255,255,255,0.5),transparent)' }} />
+                    </div>
+                  </div>
+                </motion.div>
+              </Reveal>
+
+              <Reveal delay={0.4} className="absolute -left-10 top-[8%] hidden w-[178px] sm:block lg:-left-40">
+                <div className="landing-flota">
+                  <Ventana titulo="Trámite TK7C11B" className={sombra.flotante}>
+                    <p className="text-[11px] font-medium text-[#0B0F1A]">En revisión de operaciones</p>
+                    <ProgresoMeta pct={62} className="mt-2" />
+                  </Ventana>
+                </div>
+              </Reveal>
+              <Reveal delay={0.5} className="absolute -right-6 top-[26%] hidden w-[168px] sm:block lg:-right-24">
+                <div className="landing-flota-2">
+                  <Ventana titulo="Aviso automático" className={sombra.flotante}>
+                    <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#0B0F1A]">
+                      <i className="landing-latido block h-1.5 w-1.5 rounded-full" style={{ background: color.ok }} aria-hidden="true" />
+                      Póliza emitida
+                    </p>
+                    <p className="mt-1 text-[10.5px] leading-[1.4] text-[#4A5060]">Enviado por WhatsApp y correo</p>
+                  </Ventana>
+                </div>
+              </Reveal>
+              <Reveal delay={0.6} className="absolute -left-8 bottom-[10%] hidden w-[176px] sm:block lg:-left-32">
+                <div className="landing-flota-2">
+                  <Ventana titulo="Comisiones · ejemplo" className={sombra.flotante}>
+                    <p className="text-[10.5px] text-[#6C7280]">Por aseguradora</p>
+                    <GraficaBarras valores={[46, 72, 38, 88]} className="mt-1.5 h-[54px]" />
+                  </Ventana>
+                </div>
+              </Reveal>
+              <Reveal delay={0.7} className="absolute -right-4 bottom-[2%] hidden w-[170px] sm:block lg:-right-16">
+                <div className="landing-flota">
+                  <Ventana titulo="Cartera" className={sombra.flotante}>
+                    <p className="text-[11px] font-medium text-[#0B0F1A]">Renovaciones del mes</p>
+                    <p className="mt-1 text-[10.5px] text-[#4A5060]">Recordatorios listos para tu CRM</p>
+                  </Ventana>
+                </div>
+              </Reveal>
+            </div>
+          </section>
+
+          <Ola className="landing-ola relative z-10 -mb-px block w-[104%] max-w-none" />
+        </div>
+
+        {/* ═══ Marquesina de módulos ═══════════════════════════════════════ */}
+        <div className="marquesina-wrap relative overflow-hidden border-y border-white/10 bg-[#04103F] py-4">
+          <div className="landing-marquesina">
+            <div className="landing-marquesina-track flex w-max items-center">
+              {[0, 1].map((copia) => (
+                <div key={copia} className="flex items-center" aria-hidden={copia === 1}>
+                  {['Control de Trámites', 'Notificaciones', 'Mi CRM', 'Producción', 'Comisiones', 'Mi página web', 'Comunicados JIRO', 'Inteligencia artificial', 'Publicidad', 'Tareas', 'Espacio JIRO', 'Store'].map((t) => (
+                    <span key={`${copia}-${t}`} className="flex items-center whitespace-nowrap">
+                      <span className="px-7 font-display text-[clamp(0.95rem,1.7vw,1.35rem)] font-medium tracking-[-0.02em] text-white/90">{t}</span>
+                      <span className="h-1.5 w-1.5 flex-none rounded-full" style={{ background: color.cian }} />
+                    </span>
                   ))}
                 </div>
-
-                <div className="pt-4 border-t border-slate-100 space-y-3">
-                  <a
-                    href="https://app.movi.digital/login"
-                    className={`${BTN_PRIMARIO} w-full px-5 py-3.5 text-sm`}
-                  >
-                    <Lock className="w-4 h-4" {...ICON} />
-                    <span>Ingresar</span>
-                  </a>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </header>
-
-        {/* ─── 2. HERO ──────────────────────────────────────────────────── */}
-        <section id="inicio" className="relative pt-28 pb-24 sm:pt-36 lg:pt-44 lg:pb-36 overflow-hidden">
-          {/* Glow radial del primario + retícula de puntos al 3% */}
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={DOTS} />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 w-[1100px] h-[700px] rounded-full"
-            style={{ background: 'radial-gradient(closest-side, rgba(37,99,235,0.13), rgba(37,99,235,0.04) 55%, transparent)' }}
-          />
-          <Parallax className="pointer-events-none absolute -left-40 top-24 hidden md:block" offset={80}>
-            <Float><DecoWaves className="w-[420px] h-[420px]" /></Float>
-          </Parallax>
-          <Parallax className="pointer-events-none absolute -right-32 top-64 hidden md:block" offset={120}>
-            <Float delay={1.5}><DecoWaves className="w-[340px] h-[340px]" /></Float>
-          </Parallax>
-
-          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <Reveal stagger className="text-center max-w-4xl mx-auto">
-
-              {/* Logo Oficial MOVI Digital (sin texto duplicado) */}
-              <RevealItem className="flex justify-center">
-                <Float>
-                  <MoviOfficialLogo className="h-12 sm:h-16 lg:h-20 w-auto" />
-                </Float>
-              </RevealItem>
-
-              {/* Titular: el mismo texto del badge oficial, ahora como H1 */}
-              <RevealItem className="mt-8 sm:mt-10">
-                <span className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-slate-200/60 shadow-[0_1px_2px_rgba(15,23,42,0.05)] mb-5" aria-hidden="true">
-                  <Sparkles className="w-4 h-4 text-blue-600" {...ICON} />
-                </span>
-                <h1 className="text-[34px] leading-[1.08] sm:text-[56px] lg:text-[68px] font-semibold tracking-[-0.035em] text-slate-900 text-balance">
-                  <span>Plataforma Digital Exclusiva para Asesores de </span>
-                  <span className="bg-gradient-to-r from-blue-700 via-blue-600 to-blue-500 bg-clip-text text-transparent">Grupo JIRO</span>
-                </h1>
-              </RevealItem>
-
-              {/* Subtítulo */}
-              <RevealItem>
-                <p className={`mt-6 ${LEAD} max-w-2xl mx-auto`}>
-                  Controla tus trámites en vivo, atiende prospectos en tu CRM, consulta tus comisiones y haz crecer tu cartera con tu propia página web profesional.
-                </p>
-              </RevealItem>
-
-              {/* Botones de Acción */}
-              <RevealItem className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <Press>
-                  <a
-                    href="https://app.movi.digital/login"
-                    className={`${BTN_PRIMARIO} w-full sm:w-auto px-7 py-3.5 text-[15px]`}
-                  >
-                    <Shimmer />
-                    <Lock className="w-4 h-4" {...ICON} />
-                    <span>Ingresar</span>
-                    <ArrowRight className="w-4 h-4" {...ICON} />
-                  </a>
-                </Press>
-
-                <Press>
-                  <a
-                    href="https://agentedeseguros.website/ejemplo"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`${BTN_SECUNDARIO} w-full sm:w-auto px-6 py-3.5 text-[15px]`}
-                  >
-                    <Globe className="w-4 h-4 text-blue-600" {...ICON} />
-                    <span>Ver Página Web de Ejemplo</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-400" {...ICON} />
-                  </a>
-                </Press>
-              </RevealItem>
-            </Reveal>
-
-            {/* 4 Métricas Clave */}
-            <Reveal stagger className="mt-16 sm:mt-20 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 max-w-5xl mx-auto text-left">
-              {[
-                { valor: <CountUp value="100%" />, titulo: 'Control de Trámites', detalle: 'Emisión en línea', deco: <DecoSpark className="w-16 h-5" /> },
-                { valor: 'WhatsApp', titulo: 'Notificaciones', detalle: 'Alertas automáticas', deco: <DecoBars className="w-14 h-6" bars={[30, 52, 40, 66, 58, 84]} /> },
-                { valor: 'Mi CRM', titulo: 'Cartera 360°', detalle: 'Historial centralizado', deco: <DecoSpark className="w-16 h-5" /> },
-                { valor: 'Mi Web', titulo: 'Sitio Profesional', detalle: 'Cotizadores listos', deco: <DecoBars className="w-14 h-6" bars={[44, 36, 58, 50, 72, 90]} /> },
-              ].map((m, i) => (
-                <RevealItem key={i}>
-                  <SpotlightCard className="h-full p-5 sm:p-6">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-2xl sm:text-[28px] font-semibold tracking-[-0.02em] text-blue-600 tabular-nums">{m.valor}</p>
-                      <div className="opacity-80 shrink-0 mt-2 hidden sm:block">{m.deco}</div>
-                    </div>
-                    <p className="mt-3 text-sm font-semibold text-slate-900">{m.titulo}</p>
-                    <p className="mt-0.5 text-[13px] text-slate-500">{m.detalle}</p>
-                  </SpotlightCard>
-                </RevealItem>
               ))}
-            </Reveal>
-
-            {/* Mockup Interactivo del SaaS MOVI */}
-            <TiltFrame className="mt-16 sm:mt-24 max-w-5xl mx-auto">
-              <div className="relative">
-                <div aria-hidden="true" className="absolute -inset-x-10 -top-10 bottom-0 rounded-[32px] bg-gradient-to-b from-blue-500/10 to-transparent blur-2xl" />
-                <div className={`relative rounded-2xl overflow-hidden ${SURFACE}`}>
-
-                  {/* Header de la ventana */}
-                  <BrowserBar url="app.movi.digital · Grupo JIRO" status="Oficina Virtual Activa" />
-
-                  {/* Selector de Pestañas */}
-                  <div className="flex overflow-x-auto no-scrollbar gap-1 p-2 bg-white border-b border-slate-200/60 text-[13px] font-medium" role="tablist">
-                    {[
-                      { id: 'tramites', label: 'Control de Trámites', icon: FileText },
-                      { id: 'crm', label: 'Mi CRM y Prospectos', icon: Users },
-                      { id: 'produccion', label: 'Central de Producción', icon: BarChart3 },
-                      { id: 'notificaciones', label: 'WhatsApp & Correo', icon: MessageCircle },
-                      { id: 'comunicados', label: 'Comunicados JIRO', icon: Megaphone }
-                    ].map((tab) => {
-                      const IconComp = tab.icon;
-                      const isSelected = activeTab === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          role="tab"
-                          aria-selected={isSelected}
-                          onClick={() => setActiveTab(tab.id as any)}
-                          className={`relative flex items-center gap-2 px-3.5 py-2 rounded-[10px] whitespace-nowrap transition-colors cursor-pointer ${FOCUS} ${
-                            isSelected ? 'text-blue-700' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
-                        >
-                          {isSelected && (
-                            <motion.span
-                              layoutId="movi-tab-activa"
-                              className="absolute inset-0 rounded-[10px] bg-blue-50 border border-blue-100"
-                              transition={{ duration: reduce ? 0 : 0.35, ease: EASE }}
-                            />
-                          )}
-                          <IconComp className="relative w-4 h-4" {...ICON} />
-                          <span className="relative">{tab.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Contenido Dinámico */}
-                  <div className="relative p-5 sm:p-7 min-h-[360px] bg-white">
-                    <AnimatePresence mode="wait" initial={false}>
-
-                      {activeTab === 'tramites' && (
-                        <motion.div key="tramites" {...panel} className="space-y-4">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="text-sm font-semibold text-slate-900">Mesa de Control de Trámites</span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 font-semibold tabular-nums">
-                              14 Trámites en Curso
-                            </span>
-                          </div>
-
-                          <div className="space-y-2">
-                            {[
-                              { t: 'Emisión Auto Cobertura Amplia · Folio #TR-8821', c: 'Cliente: Mariana Ríos · GNP Seguros · Póliza Anual', s: 'Póliza Emitida ✓', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/70' },
-                              { t: 'Endoso Aumento de Suma · Folio #TR-8822', c: 'Cliente: Constructora del Centro · Quálitas Flotillas', s: 'En Revisión Mesa JIRO', cls: 'bg-amber-50 text-amber-700 border-amber-200/70' },
-                              { t: 'Cotización Gastos Médicos · Folio #TR-8823', c: 'Cliente: Dr. Esteban Garza · Plan Familiar', s: 'Cotización Lista', cls: 'bg-blue-50 text-blue-700 border-blue-100' },
-                            ].map((r, i) => (
-                              <motion.div
-                                key={r.t}
-                                initial={reduce ? false : { opacity: 0, y: 8 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.4, ease: EASE, delay: 0.06 * i }}
-                                className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/60 flex flex-wrap items-center justify-between gap-2"
-                              >
-                                <div className="space-y-0.5 text-left">
-                                  <p className="text-[13px] font-semibold text-slate-900">{r.t}</p>
-                                  <p className="text-xs text-slate-500">{r.c}</p>
-                                </div>
-                                <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${r.cls}`}>
-                                  {r.s}
-                                </span>
-                              </motion.div>
-                            ))}
-                          </div>
-                        </motion.div>
-                      )}
-
-                      {activeTab === 'crm' && (
-                        <motion.div key="crm" {...panel} className="space-y-4">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="text-sm font-semibold text-slate-900">Mi CRM de Asesor</span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 font-semibold tabular-nums">
-                              48 Clientes Registrados
-                            </span>
-                          </div>
-
-                          <div className="grid sm:grid-cols-2 gap-3 text-left">
-                            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/60 space-y-1.5">
-                              <div className="flex items-center justify-between">
-                                <p className="text-[13px] font-semibold text-slate-900">Lic. Roberto Sánchez</p>
-                                <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 text-[10px] font-semibold">Lead Web</span>
-                              </div>
-                              <p className="text-xs text-slate-500">Cotizó Seguro de Auto desde tu web</p>
-                              <p className="text-xs font-medium text-blue-600 tabular-nums">55 4920 1823 · WhatsApp Activo</p>
-                            </div>
-
-                            <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/60 space-y-1.5">
-                              <div className="flex items-center justify-between">
-                                <p className="text-[13px] font-semibold text-slate-900">Dra. Claudia Morales</p>
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-semibold">Cliente Vigente</span>
-                              </div>
-                              <p className="text-xs text-slate-500">Póliza GMM Quálitas · Renovación en 28 días</p>
-                              <p className="text-xs font-medium text-emerald-700">Recibo 1/4 Validado ✓</p>
-                            </div>
-                          </div>
-                          <DecoArea className="w-full h-24 mt-2" />
-                        </motion.div>
-                      )}
-
-                      {activeTab === 'produccion' && (
-                        <motion.div key="produccion" {...panel} className="space-y-4 text-left">
-                          <div className="relative overflow-hidden p-5 rounded-xl bg-blue-600 text-white space-y-1">
-                            <DecoArea className="absolute right-0 bottom-0 w-2/3 h-20 opacity-40 [&_path]:stroke-white" />
-                            <p className="relative text-[11px] text-blue-100 font-semibold uppercase tracking-[0.08em]">Comisiones Quincenales</p>
-                            <p className="relative text-3xl font-semibold tracking-[-0.02em]">$<CountUp value="48,920.00" /> MXN</p>
-                            <p className="relative text-xs text-blue-100">Dispersión programada por aseguradora</p>
-                          </div>
-
-                          <div className="space-y-2 text-[13px]">
-                            <div className="p-3 rounded-xl bg-slate-50/70 border border-slate-200/60 flex items-center justify-between">
-                              <span>GNP Seguros (Emisiones)</span>
-                              <span className="font-semibold text-emerald-600 font-mono tabular-nums">$26,400.00</span>
-                            </div>
-                            <div className="p-3 rounded-xl bg-slate-50/70 border border-slate-200/60 flex items-center justify-between">
-                              <span>Quálitas Compañía de Seguros</span>
-                              <span className="font-semibold text-emerald-600 font-mono tabular-nums">$14,820.00</span>
-                            </div>
-                          </div>
-                          <DecoBars className="w-full h-16" bars={[26, 40, 34, 52, 46, 64, 58, 72, 66, 84, 78, 92]} />
-                        </motion.div>
-                      )}
-
-                      {activeTab === 'notificaciones' && (
-                        <motion.div key="notificaciones" {...panel} className="space-y-4 text-left">
-                          <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/70 flex items-center gap-3">
-                            <span className="w-9 h-9 rounded-full bg-white border border-emerald-200/70 flex items-center justify-center flex-shrink-0">
-                              <MessageCircle className="w-[18px] h-[18px] text-emerald-600" {...ICON} />
-                            </span>
-                            <div>
-                              <p className="text-[13px] font-semibold text-emerald-900">Avisos automáticos sin trabajo manual</p>
-                              <p className="text-xs text-emerald-700">Alertas por WhatsApp al cambiar el estado de la póliza.</p>
-                            </div>
-                          </div>
-
-                          <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-2 text-xs">
-                            <p className="text-[11px] font-mono text-slate-400">WhatsApp enviado automáticamente:</p>
-                            <p className="max-w-xl rounded-2xl rounded-tl-sm bg-white border border-slate-200/60 px-4 py-3 text-slate-700 leading-relaxed text-[13px] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-                              "Hola <strong>Mariana</strong>, tu asesor <strong>Carlos Méndez (Grupo JIRO)</strong> te informa que tu póliza de auto <strong>GNP #9281-9920</strong> ya fue emitida. Puedes descargar tu recibo en Seguwallet."
-                            </p>
-                          </div>
-                        </motion.div>
-                      )}
-
-                      {activeTab === 'comunicados' && (
-                        <motion.div key="comunicados" {...panel} className="space-y-4 text-left">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="text-sm font-semibold text-slate-900">Comunicados y Campañas Grupo JIRO</span>
-                            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 font-semibold text-[10px]">Oficial</span>
-                          </div>
-
-                          <div className="p-5 rounded-xl bg-slate-50/70 border border-slate-200/60 space-y-1.5">
-                            <p className="text-[13px] font-semibold text-slate-900">Campaña de Autos GNP & Quálitas 2026</p>
-                            <p className="text-xs text-slate-600 leading-relaxed">
-                              Conoce la tabla de bonos especiales por volumen de pólizas emitidas para toda la red de agentes de Grupo JIRO.
-                            </p>
-                          </div>
-                          <DecoArea className="w-full h-24" />
-                        </motion.div>
-                      )}
-
-                    </AnimatePresence>
-                  </div>
-
-                  {/* Footer del Mockup */}
-                  <div className="px-5 sm:px-7 py-3.5 bg-slate-50/80 border-t border-slate-200/60 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <span className="text-slate-500">Acceso exclusivo para agentes de Grupo JIRO</span>
-                    <a
-                      href="https://app.movi.digital/login"
-                      className={`group font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1.5 rounded ${FOCUS}`}
-                    >
-                      <span>Ingresar</span>
-                      <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5" {...ICON} />
-                    </a>
-                  </div>
-
-                </div>
-              </div>
-            </TiltFrame>
-
+            </div>
           </div>
-        </section>
+        </div>
 
-        {/* ─── 3. MÓDULOS (BENTO) ───────────────────────────────────────── */}
-        <section id="funciones" className="relative py-28 lg:py-40 bg-white border-y border-slate-200/60">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
-            <Reveal stagger className="text-center max-w-3xl mx-auto mb-14 lg:mb-20">
-              <RevealItem>
-                <span className={EYEBROW}>
-                  Diseñado para el Asesor de Éxito
-                </span>
-              </RevealItem>
-              <RevealItem>
-                <h2 className={`mt-5 ${H2}`}>
-                  Módulos de Gestión de Grupo JIRO
+        {/* ═══ Bento editorial de módulos ══════════════════════════════════ */}
+        <section id="modulos" className={espacio.seccion}>
+          <div className={espacio.contenedor}>
+            <div className="mb-[clamp(32px,4vw,52px)] grid items-end gap-[clamp(20px,4vw,64px)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+              <Reveal>
+                <h2 className={`${tipografia.h2} ${tipografia.display} text-[#0B0F1A]`}>
+                  <Linea>Todo lo que necesitas</Linea>
+                  <Linea delay={tok.desfase}>para gestionar tu negocio</Linea>
                 </h2>
-              </RevealItem>
-              <RevealItem>
-                <p className={`mt-5 ${LEAD}`}>
-                  Toda la fuerza comercial y operativa concentrada en tu oficina virtual.
+              </Reveal>
+              <Reveal delay={tok.desfase}>
+                <p className={`${tipografia.cuerpo} max-w-[52ch] text-[#4A5060]`}>
+                  Herramientas integradas que te ayudan a dar seguimiento, vender más y tener el control de tu operación.
                 </p>
-              </RevealItem>
+              </Reveal>
+            </div>
+
+            <div className="grid grid-flow-row-dense grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {MODULOS.map((m, i) => (
+                <Reveal
+                  key={m.t}
+                  delay={(i % 4) * tok.desfase}
+                  className={m.tamano === 'ancho' ? 'lg:col-span-2' : ''}
+                >
+                  <motion.article
+                    className={`group/mod flex h-full flex-col gap-5 ${radio.lg} border border-transparent p-[clamp(18px,2.4vw,26px)] transition-[box-shadow,border-color,transform] duration-300 hover:-translate-y-1 hover:border-[#D8E2F5] ${sombra.tarjeta}`}
+                    style={{ background: m.tinte }}
+                    whileHover={reduce ? undefined : { y: -4 }}
+                    transition={{ duration: tok.hoverTarjeta, ease: tok.curva }}
+                  >
+                    <div className="transition-transform duration-300 group-hover/mod:scale-[1.02]">{m.visual}</div>
+                    <div className="mt-auto">
+                      <h3 className={`${tipografia.h3} ${tipografia.display} text-[#0B0F1A]`}>{m.t}</h3>
+                      <p className="mt-1.5 text-[14px] leading-[1.55] text-[#4A5060]">{m.d}</p>
+                    </div>
+                  </motion.article>
+                </Reveal>
+              ))}
+            </div>
+
+            {/* Cierre de la sección: Store a todo lo ancho */}
+            <Reveal delay={0.1} className="mt-4">
+              <motion.article
+                className={`group/mod grid items-center gap-[clamp(20px,3vw,44px)] ${radio.lg} border border-transparent p-[clamp(20px,2.6vw,30px)] transition-[box-shadow,border-color] duration-300 hover:border-[#D8E2F5] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] ${sombra.tarjeta}`}
+                style={{ background: MODULO_CIERRE.tinte }}
+                whileHover={reduce ? undefined : { y: -3 }}
+                transition={{ duration: tok.hoverTarjeta, ease: tok.curva }}
+              >
+                <div className="transition-transform duration-300 group-hover/mod:scale-[1.01]">{MODULO_CIERRE.visual}</div>
+                <div>
+                  <h3 className={`${tipografia.h3} ${tipografia.display} text-[#0B0F1A]`}>{MODULO_CIERRE.t}</h3>
+                  <p className="mt-1.5 max-w-[46ch] text-[14px] leading-[1.55] text-[#4A5060]">{MODULO_CIERRE.d}</p>
+                </div>
+              </motion.article>
             </Reveal>
 
-            <Reveal stagger className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-5">
-              {[
-                { icon: FileText, t: 'Control de Trámites', d: 'Monitorea cotizaciones, emisiones, cancelaciones y endosos con asignación directa al equipo de operaciones de Grupo JIRO.', span: 'lg:col-span-2', deco: <DecoBars className="w-full h-24" /> },
-                { icon: MessageCircle, t: 'Notificaciones en Vivo', d: 'Avisos automáticos por WhatsApp y correo a tus clientes cuando su póliza o recibo cambia de estado.', span: '', deco: null },
-                { icon: Users, t: 'Mi CRM Integrado', d: 'Historial de prospectos, clientes y vigencias para asegurar renovaciones y ventas cruzadas.', span: '', deco: null },
-                { icon: BarChart3, t: 'Central de Producción', d: 'Consulta tus comisiones quincenales, recibos cobrados y bonos con total claridad y exactitud.', span: 'lg:col-span-2', deco: <DecoArea className="w-full h-24" /> },
-                { icon: Globe, t: 'Tu Propia Página Web', d: 'Sitio web profesional con tu nombre y cotizadores integrados que envían los leads directo a tu CRM.', span: '', deco: null },
-                { icon: Megaphone, t: 'Comunicados JIRO', d: 'Circulares oficiales, incentivos y campañas comerciales emitidas directamente por Grupo JIRO.', span: 'lg:col-span-2', deco: <DecoSpark className="w-full h-16" /> },
-              ].map((c) => {
-                const Icon = c.icon;
-                return (
-                  <RevealItem key={c.t} className={c.span}>
-                    <SpotlightCard className="h-full p-7 lg:p-8 text-left">
-                      <div className={c.deco ? 'grid sm:grid-cols-2 gap-8 items-end' : ''}>
-                        <div>
-                          <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center">
-                            <Icon className="w-5 h-5" {...ICON} />
-                          </div>
-                          <h3 className="mt-6 text-lg font-semibold text-slate-900 tracking-[-0.01em]">{c.t}</h3>
-                          <p className="mt-2 text-[15px] text-slate-600 leading-relaxed">
-                            {c.d}
-                          </p>
-                        </div>
-                        {c.deco && <div className="hidden sm:block rounded-xl bg-slate-50/70 border border-slate-200/60 p-4">{c.deco}</div>}
-                      </div>
-                    </SpotlightCard>
-                  </RevealItem>
-                );
-              })}
+            <Reveal delay={0.1}>
+              <p className="mt-5 flex items-center gap-2 text-[12.5px] text-[#6C7280]">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: color.cian }} aria-hidden="true" />
+                Las vistas son demostraciones de la interfaz; los folios y estados son los de la app publicada.
+              </p>
             </Reveal>
-
           </div>
         </section>
 
-        {/* ─── 4. TU PÁGINA WEB PERSONALIZADA (MOCKUP REAL) ────────────── */}
-        <section id="mi-web" className="relative py-28 lg:py-40 overflow-hidden">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={DOTS} />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-1/2 top-40 -translate-x-1/2 w-[900px] h-[520px] rounded-full"
-            style={{ background: 'radial-gradient(closest-side, rgba(37,99,235,0.08), transparent)' }}
-          />
-          <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
-            <Reveal stagger className="text-center max-w-3xl mx-auto">
-              <RevealItem>
-                <span className={EYEBROW}>
-                  <Globe className="w-3.5 h-3.5 text-blue-600" {...ICON} /> Presencia Digital
-                </span>
-              </RevealItem>
-
-              <RevealItem>
-                <h2 className={`mt-5 ${H2}`}>
-                  Tu Página Web Conectada al CRM
+        {/* ═══ Narrativa: el producto, pantalla por pantalla ═══════════════ */}
+        <section className="relative border-y border-[#EFEFF5] bg-white">
+          <div ref={productoRef} className={`${espacio.contenedor} relative grid gap-[clamp(28px,4vw,64px)] lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)]`}>
+            <div className="py-[clamp(56px,7vw,96px)] lg:sticky lg:top-[104px] lg:h-fit lg:py-[clamp(72px,9vw,120px)]">
+              <Reveal>
+                <h2 className={`${tipografia.h2} ${tipografia.display} max-w-[18ch] text-[#0B0F1A]`}>
+                  <Linea>La app, pantalla</Linea>
+                  <Linea delay={tok.desfase}>por pantalla</Linea>
                 </h2>
-              </RevealItem>
+              </Reveal>
+              <div className="mt-8 min-h-[168px]">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={PANTALLAS[pantalla].clave}
+                    initial={reduce ? false : { opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduce ? undefined : { opacity: 0, y: -10 }}
+                    transition={{ duration: tok.hoverTarjeta, ease: tok.curva }}
+                  >
+                    <p className="text-[13px] font-medium tabular-nums" style={{ color: color.azul }}>
+                      {String(pantalla + 1).padStart(2, '0')} / 05
+                    </p>
+                    <h3 className={`mt-2 ${tipografia.h3} ${tipografia.display} text-[#0B0F1A]`}>{PANTALLAS[pantalla].titulo}</h3>
+                    <p className="mt-2 max-w-[42ch] text-[15px] leading-[1.6] text-[#4A5060]">{PANTALLAS[pantalla].bajada}</p>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+              <div className="mt-6 flex items-center gap-2" role="tablist" aria-label="Pantallas de la app">
+                {PANTALLAS.map((p, i) => (
+                  <button
+                    key={p.clave}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === pantalla}
+                    aria-label={p.titulo}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${i === pantalla ? 'w-9' : 'w-4 bg-[#DDE1EC] hover:bg-[#C4CADE]'} ${focoClaro}`}
+                    style={i === pantalla ? { background: color.azul } : undefined}
+                  />
+                ))}
+              </div>
+            </div>
 
-              <RevealItem>
-                <p className={`mt-5 ${LEAD}`}>
+            <div className="flex flex-col items-center gap-10 py-[clamp(40px,6vw,80px)]">
+              {PANTALLAS.map((p, i) => (
+                <Reveal key={`${p.clave}-visual`} delay={0.05} className="w-full max-w-[300px]">
+                  <motion.div
+                    className="relative rounded-[2.2rem] border border-[#E6E6EE] bg-[#0B0F1A] p-[6px]"
+                    initial={false}
+                    animate={reduce ? { opacity: 1 } : { opacity: i === pantalla ? 1 : 0.45, scale: i === pantalla ? 1 : 0.97 }}
+                    transition={{ duration: tok.seccion, ease: tok.curva }}
+                    style={{ boxShadow: i === pantalla ? sombra.alta : 'none' }}
+                  >
+                    <div className="overflow-hidden rounded-[1.85rem] bg-white">
+                      <img
+                        src={`/capturas/movi/${p.clave}.webp`}
+                        alt={`Pantalla de MOVI Digital: ${p.titulo}`}
+                        width={810}
+                        height={1352}
+                        className="block h-auto w-full"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </div>
+                  </motion.div>
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ═══ Página web conectada al CRM ═════════════════════════════════ */}
+        <section id="beneficios" className="relative overflow-hidden" style={{ background: degradado.profundo }}>
+          <Ola className="landing-ola absolute -top-px left-0 block w-[104%] max-w-none" relleno="#FFFFFF" />
+          <div aria-hidden="true" className="landing-aurora pointer-events-none absolute -left-24 bottom-0 h-[34rem] w-[34rem] rounded-full blur-[110px]" style={{ background: degradado.auroraCian }} />
+          <Conector className="pointer-events-none absolute left-0 right-0 top-[26%] hidden h-10 w-full opacity-40 lg:block" />
+
+          <div className={`${espacio.contenedor} relative grid items-center gap-[clamp(36px,5vw,72px)] py-[clamp(96px,10vw,150px)] lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)]`}>
+            <div>
+              <Reveal>
+                <h2 className={`${tipografia.h2} ${tipografia.display} text-white`}>
+                  <Linea>Tu página web</Linea>
+                  <Linea delay={tok.desfase}>
+                    conectada al{' '}
+                    <span className="inline-block rounded-[0.85rem] px-2.5 py-0.5 align-middle text-[0.9em] text-[#04103F]" style={{ background: degradado.resalte }}>
+                      CRM
+                    </span>
+                  </Linea>
+                </h2>
+              </Reveal>
+              <Reveal delay={0.14}>
+                <p className="mt-5 max-w-[46ch] text-[clamp(1rem,1.25vw,1.1rem)] leading-[1.6] text-white/75">
                   Cada asesor de Grupo JIRO cuenta con su propio sitio web oficial para captar prospectos y cotizar seguros.
                 </p>
-              </RevealItem>
+              </Reveal>
+              <Reveal delay={0.2}>
+                <div className="mt-8">
+                  <Magnetico href="https://agentedeseguros.website/ejemplo" externo className={`inline-flex items-center justify-center gap-2.5 rounded-full border border-white/30 bg-white/10 px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white backdrop-blur-sm transition-colors duration-200 hover:bg-white/20 ${foco}`}>
+                    Abrir Página Web de Ejemplo <FlechaSalida />
+                  </Magnetico>
+                </div>
+              </Reveal>
+            </div>
 
-              <RevealItem className="mt-8">
-                <Press>
-                  <a
-                    href="https://agentedeseguros.website/ejemplo"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`${BTN_PRIMARIO} w-full sm:w-auto px-6 py-3 text-sm`}
-                  >
-                    <span>Abrir Página Web de Ejemplo</span>
-                    <ExternalLink className="w-3.5 h-3.5" {...ICON} />
-                  </a>
-                </Press>
-              </RevealItem>
+            <Reveal delay={0.1}>
+              <figure className={`overflow-hidden ${radio.lg} border border-white/20 bg-white`} style={{ boxShadow: sombra.alta }}>
+                <div className="flex items-center gap-[9px] border-b border-[#EEEEE9] bg-[#FAFAF8] px-[18px] py-3 text-[12.5px] text-[#6C7280]">
+                  <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
+                  <span className="h-[7px] w-[7px] rounded-full bg-[#E2E2DC]" />
+                  agentedeseguros.website/ejemplo
+                </div>
+                <img src="/capturas/pagina-asesor.webp" alt="Página web de un asesor de seguros de Grupo JIRO" width={1280} height={900} className="block h-auto w-full" loading="lazy" decoding="async" />
+              </figure>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* ═══ Ecosistema ══════════════════════════════════════════════════ */}
+        <section id="ecosistema" className={espacio.seccion}>
+          <div className={espacio.contenedor}>
+            <Reveal>
+              <h2 className={`${tipografia.h2} ${tipografia.display} max-w-[24ch] text-[#0B0F1A]`}>
+                <Linea>Un ecosistema</Linea>
+                <Linea delay={tok.desfase}>con más valor para ti</Linea>
+                <Linea delay={0.14}>y tus clientes</Linea>
+              </h2>
             </Reveal>
 
-            {/* MOCKUP REAL DE AGENTE DEMO (es el sitio del asesor: conserva su propio estilo) */}
-            <TiltFrame className="mt-14 lg:mt-20 max-w-5xl mx-auto">
-              <div className={`relative rounded-2xl overflow-hidden text-slate-900 ${SURFACE}`}>
-
-                {/* Browser Bar */}
-                <BrowserBar url="https://agentedeseguros.website/ejemplo" status="En Línea" />
-
-                {/* Header Interno del Sitio Web del Asesor */}
-                <div className="px-6 sm:px-10 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex flex-col text-left leading-none">
-                      <span className="text-sm font-extrabold text-slate-900 tracking-tight">seguros</span>
-                      <span className="text-xs font-black text-amber-500">.studio</span>
-                    </div>
+            <div className="mt-[clamp(32px,4vw,52px)] grid gap-5 lg:grid-cols-2">
+              <Reveal>
+                <article className={`flex h-full flex-col gap-6 ${radio.xl} bg-[#D3F0FC] p-[clamp(22px,3vw,34px)] transition-[transform,box-shadow] duration-300 hover:-translate-y-1`} style={{ boxShadow: sombra.tarjeta }}>
+                  <div className="flex items-start justify-between gap-4">
+                    <img src="/seguwallet-logo.png" alt="Seguwallet" className="h-[52px] w-auto object-contain" />
+                    <span className="rounded-full bg-white/70 px-3 py-1 text-[12px] font-medium" style={{ color: color.azul }}>App para clientes</span>
                   </div>
-
-                  <div className="hidden sm:flex items-center gap-5 text-xs font-bold text-slate-600">
-                    <span className="px-3 py-1 rounded-full bg-slate-800 text-white">Inicio</span>
-                    <span className="hover:text-slate-900 cursor-pointer">Aseguradoras</span>
-                    <span className="hover:text-slate-900 cursor-pointer">Cotizar</span>
-                    <span className="hover:text-slate-900 cursor-pointer">Sobre mi</span>
-                    <span className="hover:text-slate-900 cursor-pointer">App</span>
-                  </div>
-
                   <div>
-                    <a
-                      href="https://agentedeseguros.website/ejemplo"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-xs transition ${FOCUS}`}
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 text-emerald-400" {...ICON} />
-                      <span>WhatsApp</span>
+                    <h3 className={`${tipografia.h3} ${tipografia.display} text-[#0B0F1A]`}>Seguwallet: La Cartera Digital de tus Clientes</h3>
+                    <p className="mt-3 text-[15px] leading-[1.6] text-[#4A5060]">
+                      Tus clientes consultan pólizas, descargan recibos en PDF y reportan siniestros directamente sin contraseñas (acceso OTP por WhatsApp).
+                    </p>
+                  </div>
+                  <figure className="overflow-hidden rounded-[16px] border border-white/70">
+                    <img src="/capturas/seguwallet-sitio.webp" alt="Sitio de Seguwallet" width={1200} height={750} className="block h-auto w-full" loading="lazy" decoding="async" />
+                  </figure>
+                  <div className="mt-auto">
+                    <a href="https://seguwallet.mx" target="_blank" rel="noopener noreferrer" className={`inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0E23E2] px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white transition-colors duration-200 hover:bg-[#0A1AB8] ${focoClaro}`}>
+                      Conocer Seguwallet <FlechaSalida />
                     </a>
                   </div>
-                </div>
+                </article>
+              </Reveal>
 
-                {/* Cuerpo del Mockup */}
-                <div className="p-6 sm:p-10 grid lg:grid-cols-12 gap-8 items-start relative bg-white">
-
-                  {/* Columna Izquierda: Perfil y Botones */}
-                  <div className="lg:col-span-5 space-y-5 text-left">
-
-                    <div className="relative inline-block">
-                      <div className="w-28 h-28 rounded-full p-1 bg-gradient-to-tr from-amber-400 via-emerald-400 to-blue-500 shadow-md">
-                        <div className="w-full h-full rounded-full bg-slate-100 overflow-hidden flex items-center justify-center border-2 border-white">
-                          <img
-                            src={AVATAR_DEMO}
-                            alt="Agente Demo"
-                            loading="lazy"
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                              e.currentTarget.parentElement!.innerHTML = `
-                                <div class="w-full h-full bg-amber-50 flex items-center justify-center text-3xl">
-                                  👨‍💼
-                                </div>
-                              `;
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-0.5">
-                      <h3 className="text-2xl font-black text-slate-900 tracking-tight">
-                        AGENTE DEMO
-                      </h3>
-                      <p className="text-xs font-bold text-slate-600">
-                        Asesor Personal de Seguros
-                      </p>
-                    </div>
-
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Te ayudo a encontrar el seguro perfecto para ti y tu familia. Cotizaciones sin costo, asesoria experta y atencion inmediata.
+              <Reveal delay={tok.desfase}>
+                <article className={`flex h-full flex-col gap-6 ${radio.xl} bg-[#E9E4FE] p-[clamp(22px,3vw,34px)] transition-[transform,box-shadow] duration-300 hover:-translate-y-1`} style={{ boxShadow: sombra.tarjeta }}>
+                  <div className="flex items-start justify-between gap-4">
+                    <img src="/movirecurso_11.png" alt="Seguros Education" className="h-[48px] w-auto object-contain" />
+                    <span className="rounded-full bg-white/70 px-3 py-1 text-[12px] font-medium" style={{ color: color.azul }}>Formación continua</span>
+                  </div>
+                  <div>
+                    <h3 className={`${tipografia.h3} ${tipografia.display} text-[#0B0F1A]`}>Seguros Education: Academia y Certificaciones</h3>
+                    <p className="mt-3 text-[15px] leading-[1.6] text-[#4A5060]">
+                      Cursos on-demand, simulador de examen para la Cédula A de la CNSF, certificaciones con aseguradoras y diplomados universitarios con UTEL.
                     </p>
-
-                    {/* 4 Botones de Acción */}
-                    <div className="space-y-2 pt-1">
-                      <div className="grid grid-cols-2 gap-2">
-                        <button className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-800 text-white font-bold text-xs shadow-xs hover:bg-slate-900 transition ${FOCUS}`}>
-                          <MessageCircle className="w-3.5 h-3.5 text-emerald-400" {...ICON} />
-                          <span>Escribir WhatsApp</span>
-                        </button>
-
-                        <button className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-xs shadow-xs hover:bg-slate-50 transition ${FOCUS}`}>
-                          <Phone className="w-3.5 h-3.5 text-slate-600" {...ICON} />
-                          <span>Llamar</span>
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <button className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#E5A823] text-white font-bold text-xs shadow-xs hover:bg-[#D99A16] transition ${FOCUS}`}>
-                          <Car className="w-3.5 h-3.5 text-white" {...ICON} />
-                          <span>Multicotizador</span>
-                        </button>
-
-                        <button className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-xs shadow-xs hover:bg-slate-50 transition ${FOCUS}`}>
-                          <UserPlus className="w-3.5 h-3.5 text-slate-600" {...ICON} />
-                          <span>Guardar Contacto</span>
-                        </button>
-                      </div>
-                    </div>
-
                   </div>
-
-                  {/* Columna Derecha: Tarjeta de Cotización */}
-                  <div className="lg:col-span-7">
-                    <div className="rounded-2xl border border-slate-200/70 bg-white p-5 sm:p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-12px_rgba(15,23,42,0.12)] space-y-4 text-left">
-
-                      <div className="space-y-0.5 pb-3 border-b border-slate-100">
-                        <h4 className="text-xl font-black text-slate-900 tracking-tight">
-                          Solicita tu Cotizacion
-                        </h4>
-                        <p className="text-[11px] text-slate-500">
-                          Completa el formulario y te contacto de inmediato — sin costo ni compromiso.
-                        </p>
-                      </div>
-
-                      <AnimatePresence mode="wait" initial={false}>
-                        {demoFormSent ? (
-                          <motion.div key="enviado" {...panel} className="p-5 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-2">
-                            <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" {...ICON} />
-                            <h5 className="text-sm font-extrabold text-emerald-900">¡Cotización Enviada al Asesor!</h5>
-                            <p className="text-xs text-emerald-700">
-                              La solicitud entró a <strong>Mi CRM</strong> y el agente recibió una alerta en WhatsApp.
-                            </p>
-                            <button
-                              onClick={() => setDemoFormSent(false)}
-                              className={`text-xs font-bold text-blue-600 hover:underline pt-1 cursor-pointer rounded ${FOCUS}`}
-                            >
-                              Enviar otra cotización de prueba
-                            </button>
-                          </motion.div>
-                        ) : (
-                          <motion.form
-                            key="form"
-                            {...panel}
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              setDemoFormSent(true);
-                            }}
-                            className="space-y-3"
-                          >
-                            <div className="space-y-1">
-                              <label className="text-xs font-bold text-slate-800">Nombre completo *</label>
-                              <input
-                                type="text"
-                                required
-                                placeholder="Tu nombre completo"
-                                defaultValue="María Elena Torres"
-                                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                              />
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="text-xs font-bold text-slate-800">Celular *</label>
-                              <input
-                                type="tel"
-                                required
-                                placeholder="55 1234 5678"
-                                defaultValue="55 4920 1823"
-                                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                              />
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="text-xs font-bold text-slate-800">Correo electronico *</label>
-                              <input
-                                type="email"
-                                required
-                                placeholder="tu@email.com"
-                                defaultValue="maria.torres@ejemplo.com"
-                                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                              />
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="text-xs font-bold text-slate-800">Seguro de interes *</label>
-                              <select
-                                value={selectedInsurance}
-                                onChange={(e) => setSelectedInsurance(e.target.value)}
-                                className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                              >
-                                <option value="Seguro de Auto">Seguro de Auto</option>
-                                <option value="Gastos Médicos Mayores">Gastos Médicos Mayores</option>
-                                <option value="Seguro de Vida & Ahorro">Seguro de Vida & Ahorro</option>
-                                <option value="Seguro de Hogar / Casa">Seguro de Hogar / Casa</option>
-                              </select>
-                            </div>
-
-                            <button
-                              type="submit"
-                              className={`w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-900 active:scale-[0.98] text-white font-bold text-xs shadow-md transition-all cursor-pointer ${FOCUS}`}
-                            >
-                              Solicitar Cotizacion Gratuita
-                            </button>
-
-                            <p className="text-[10px] text-center text-slate-400">
-                              Al enviar, aceptas que te contactemos para ofrecerte informacion sobre seguros.
-                            </p>
-                          </motion.form>
-                        )}
-                      </AnimatePresence>
-
-                    </div>
+                  <figure className="overflow-hidden rounded-[16px] border border-white/70">
+                    <img src="/capturas/education-sitio.webp" alt="Sitio de Seguros Education" width={1200} height={750} className="block h-auto w-full" loading="lazy" decoding="async" />
+                  </figure>
+                  <div className="mt-auto">
+                    <a href="https://seguros.education" target="_blank" rel="noopener noreferrer" className={`inline-flex items-center justify-center gap-2.5 rounded-full bg-[#0E23E2] px-[22px] py-3.5 text-[14.5px] font-medium leading-none text-white transition-colors duration-200 hover:bg-[#0A1AB8] ${focoClaro}`}>
+                      Ir a Seguros Education <FlechaSalida />
+                    </a>
                   </div>
-
-                  {/* Burbuja flotante de WhatsApp */}
-                  <Float className="absolute bottom-5 right-5 hidden sm:block">
-                    <div className="flex items-center justify-center w-11 h-11 rounded-full bg-slate-800 text-white shadow-xl cursor-pointer hover:scale-110 transition-transform">
-                      <MessageCircle className="w-5 h-5 text-emerald-400" {...ICON} />
-                    </div>
-                  </Float>
-
-                </div>
-
-              </div>
-            </TiltFrame>
-
+                </article>
+              </Reveal>
+            </div>
           </div>
         </section>
 
-        {/* ─── 5. HERRAMIENTAS (SEGUWALLET & EDUCATION) ─────────────────── */}
-        <section id="herramientas" className="py-28 lg:py-40 bg-white border-y border-slate-200/60">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
-            <Reveal stagger className="text-center max-w-3xl mx-auto mb-14 lg:mb-20">
-              <RevealItem>
-                <span className={EYEBROW}>
-                  Ecosistema de Soluciones
-                </span>
-              </RevealItem>
-              <RevealItem>
-                <h2 className={`mt-5 ${H2}`}>
-                  Herramientas Exclusivas para el Asesor
-                </h2>
-              </RevealItem>
-              <RevealItem>
-                <p className={`mt-5 ${LEAD}`}>
-                  Tecnología móvil para tus clientes y formación continua para tu desarrollo profesional.
-                </p>
-              </RevealItem>
+        {/* ═══ Preguntas frecuentes ════════════════════════════════════════ */}
+        <section id="ayuda" className={`${espacio.seccion} border-t border-[#EFEFF5]`}>
+          <div className={`${espacio.contenedor} grid gap-[clamp(28px,4vw,64px)] lg:grid-cols-[minmax(0,0.55fr)_minmax(0,1fr)]`}>
+            <Reveal>
+              <h2 className={`${tipografia.h2} ${tipografia.display} max-w-[14ch] text-[#0B0F1A]`}>
+                <Linea>Preguntas</Linea>
+                <Linea delay={tok.desfase}>frecuentes</Linea>
+              </h2>
             </Reveal>
 
-            <Reveal stagger className="grid md:grid-cols-2 gap-4 lg:gap-5">
-
-              {/* Card Seguwallet */}
-              <RevealItem>
-                <SpotlightCard className="h-full p-7 sm:p-9">
-                  <div className="flex flex-col justify-between h-full gap-8">
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <img
-                          src={LOGO_SEGUWALLET}
-                          alt="Seguwallet"
-                          loading="lazy"
-                          className="h-16 w-auto object-contain"
-                        />
-                        <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 text-xs font-semibold">
-                          App para Clientes
-                        </span>
-                      </div>
-
-                      <h3 className="text-2xl font-semibold text-slate-900 tracking-[-0.02em]">
-                        Seguwallet: La Cartera Digital de tus Clientes
-                      </h3>
-
-                      <p className="text-[15px] text-slate-600 leading-relaxed">
-                        Tus clientes consultan pólizas, descargan recibos en PDF y reportan siniestros directamente sin contraseñas (acceso OTP por WhatsApp).
-                      </p>
-                    </div>
-
-                    <div className="pt-6 border-t border-slate-200/60">
-                      <Press>
-                        <a
-                          href="https://seguwallet.mx"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`${BTN_PRIMARIO} px-5 py-2.5 text-sm`}
-                        >
-                          <span>Conocer Seguwallet</span>
-                          <ExternalLink className="w-3.5 h-3.5" {...ICON} />
-                        </a>
-                      </Press>
-                    </div>
-                  </div>
-                </SpotlightCard>
-              </RevealItem>
-
-              {/* Card Seguros Education */}
-              <RevealItem>
-                <SpotlightCard className="h-full p-7 sm:p-9">
-                  <div className="flex flex-col justify-between h-full gap-8">
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5">
-                          <span className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center">
-                            <GraduationCap className="w-5 h-5" {...ICON} />
-                          </span>
-                          <span className="font-semibold text-base text-slate-900">Seguros Education</span>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 text-xs font-semibold">
-                          Campus Virtual JIRO
-                        </span>
-                      </div>
-
-                      <h3 className="text-2xl font-semibold text-slate-900 tracking-[-0.02em]">
-                        Seguros Education: Academia y Certificaciones
-                      </h3>
-
-                      <p className="text-[15px] text-slate-600 leading-relaxed">
-                        Cursos on-demand, simulador de examen para la Cédula A de la CNSF, certificaciones con aseguradoras y diplomados universitarios con UTEL.
-                      </p>
-                    </div>
-
-                    <div className="pt-6 border-t border-slate-200/60">
-                      <Press>
-                        <a
-                          href="https://seguros.education"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`${BTN_SECUNDARIO} px-5 py-2.5 text-sm`}
-                        >
-                          <span>Ir a Seguros Education</span>
-                          <ExternalLink className="w-3.5 h-3.5" {...ICON} />
-                        </a>
-                      </Press>
-                    </div>
-                  </div>
-                </SpotlightCard>
-              </RevealItem>
-
-            </Reveal>
-
-          </div>
-        </section>
-
-        {/* ─── 6. PREGUNTAS FRECUENTES (FAQ) ───────────────────────────── */}
-        <section id="faq" className="py-28 lg:py-40">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-
-            <Reveal stagger className="text-center max-w-2xl mx-auto mb-12 lg:mb-16">
-              <RevealItem>
-                <span className={EYEBROW}>
-                  <HelpCircle className="w-3.5 h-3.5 text-blue-600" {...ICON} /> Dudas Comunes
-                </span>
-              </RevealItem>
-              <RevealItem>
-                <h2 className={`mt-5 ${H2}`}>
-                  Preguntas Frecuentes
-                </h2>
-              </RevealItem>
-            </Reveal>
-
-            <Reveal stagger className="space-y-3">
-              {[
-                {
-                  q: '¿Cómo accedo a MOVI Digital / Mi Oficina Virtual?',
-                  a: 'Si eres agente activo de Grupo JIRO, tu cuenta ya se encuentra habilitada. Puedes ingresar directamente desde https://app.movi.digital/login con tu correo y contraseña registrados.'
-                },
-                {
-                  q: '¿Tiene algún costo para los asesores de Grupo JIRO?',
-                  a: 'No. MOVI Digital, tu página web personalizada, Seguwallet y Seguros Education son beneficios tecnológicos 100% gratuitos y exclusivos para la fuerza de ventas de Grupo JIRO.'
-                },
-                {
-                  q: '¿Cómo obtengo y configuro mi Página Web personalizada?',
-                  a: 'Dentro de tu Oficina Virtual en MOVI, ingresa a "Mi Marca" y "Mi Página Web". Podrás elegir tu slug personalizado (ej. agentedeseguros.website/tu-nombre) y seleccionar tus ramos.'
-                },
-                {
-                  q: '¿Cómo recibo las alertas de prospectos y cambios de trámites?',
-                  a: 'El sistema está conectado a un Gateway automático de WhatsApp y correo. Cuando un cliente cotiza en tu web o cuando un trámite es emitido, recibes una notificación inmediata.'
-                }
-              ].map((faq, index) => {
-                const isOpen = openFaq === index;
+            <div>
+              {PREGUNTAS.map((p, i) => {
+                const abierto = abierta === i;
                 return (
-                  <RevealItem key={index}>
-                    <div
-                      className={`rounded-2xl overflow-hidden transition-[border-color,box-shadow] duration-300 ${SURFACE} ${isOpen ? 'border-blue-500/30' : 'hover:border-slate-300'}`}
-                    >
-                      <button
-                        onClick={() => setOpenFaq(isOpen ? null : index)}
-                        aria-expanded={isOpen}
-                        className={`w-full flex items-center justify-between gap-4 p-5 sm:p-6 text-left cursor-pointer rounded-2xl ${FOCUS}`}
-                      >
-                        <span className="text-base sm:text-[17px] font-semibold text-slate-900 tracking-[-0.01em]">
-                          {faq.q}
-                        </span>
-                        <span className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 transition-colors duration-300 ${isOpen ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                          <ChevronDown
-                            className={`w-4 h-4 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''}`}
-                            {...ICON}
-                          />
-                        </span>
-                      </button>
-
+                  <Reveal key={p.q} delay={(i % 4) * tok.desfase}>
+                    <div className="border-b border-[#E7E7EE]">
+                      <h3>
+                        <button
+                          type="button"
+                          aria-expanded={abierto}
+                          onClick={() => setAbierta(abierto ? null : i)}
+                          className={`flex w-full items-center gap-6 py-[22px] text-left text-[clamp(1rem,1.5vw,1.15rem)] font-medium tracking-[-0.015em] text-[#0B0F1A] transition-colors duration-200 hover:text-[#0E23E2] ${focoClaro}`}
+                        >
+                          {p.q}
+                          <span className={`ml-auto grid h-8 w-8 flex-none place-items-center rounded-full transition-colors duration-300 ${abierto ? 'text-white' : 'bg-[#EFF1F7] text-[#6C7280]'}`} style={abierto ? { background: color.azul } : undefined}>
+                            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={`transition-transform duration-300 ${abierto ? 'rotate-180' : ''}`}>
+                              <path d="M2 4.5L6 8.5l4-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </span>
+                        </button>
+                      </h3>
                       <AnimatePresence initial={false}>
-                        {isOpen && (
+                        {abierto && (
                           <motion.div
                             key="respuesta"
                             initial={reduce ? false : { height: 0, opacity: 0 }}
                             animate={{ height: 'auto', opacity: 1 }}
                             exit={reduce ? undefined : { height: 0, opacity: 0 }}
-                            transition={{ duration: 0.3, ease: EASE }}
+                            transition={{ duration: tok.hoverTarjeta, ease: tok.curva }}
                             className="overflow-hidden"
                           >
-                            <div className="px-5 sm:px-6 pb-6 text-[15px] text-slate-600 leading-relaxed">
-                              {faq.a}
-                            </div>
+                            <p className="max-w-[68ch] pb-6 text-[15px] leading-[1.65] text-[#4A5060]">
+                              {p.a}{' '}
+                              {p.enlace ? (
+                                <a href={p.enlace} className={`underline underline-offset-2 ${focoClaro}`} style={{ color: color.azul, textDecorationColor: 'rgba(14,35,226,0.35)' }}>
+                                  movi.digital/login
+                                </a>
+                              ) : null}
+                              {p.enlace ? ' con tu correo y contraseña registrados.' : ''}
+                            </p>
                           </motion.div>
                         )}
                       </AnimatePresence>
                     </div>
-                  </RevealItem>
+                  </Reveal>
                 );
               })}
-            </Reveal>
-
+            </div>
           </div>
         </section>
 
-        {/* ─── 7. CTA FINAL ─────────────────────────────────────────────── */}
-        <section className="px-4 sm:px-6 lg:px-8 pb-24 lg:pb-32">
-          <Reveal className="relative max-w-6xl mx-auto overflow-hidden rounded-[28px] border border-slate-200/60 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_24px_64px_-24px_rgba(37,99,235,0.25)]">
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={DOTS} />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 -top-40 -translate-x-1/2 w-[900px] h-[520px] rounded-full"
-              style={{ background: 'radial-gradient(closest-side, rgba(37,99,235,0.14), transparent)' }}
-            />
-            <div className="relative px-6 py-20 sm:py-24 lg:py-28 text-center">
-
-              <Float className="w-14 h-14 rounded-2xl bg-blue-600 text-white flex items-center justify-center mx-auto shadow-[0_12px_32px_-8px_rgba(37,99,235,0.6)]">
-                <ShieldCheck className="w-7 h-7" {...ICON} />
-              </Float>
-
-              <div className="mt-8 space-y-4 max-w-2xl mx-auto">
-                <h2 className={H2}>
-                  Haz crecer tu despacho con la tecnología de Grupo JIRO
-                </h2>
-                <p className={LEAD}>
-                  Ingresa hoy a tu Oficina Virtual y aprovecha todas las herramientas disponibles.
-                </p>
-              </div>
-
-              <div className="mt-10">
-                <Press>
-                  <a
-                    href="https://app.movi.digital/login"
-                    className={`${BTN_PRIMARIO} w-full sm:w-auto px-8 py-3.5 text-[15px]`}
-                  >
-                    <Shimmer />
-                    <Lock className="w-4 h-4" {...ICON} />
-                    <span>Ingresar</span>
-                    <ArrowRight className="w-4 h-4" {...ICON} />
-                  </a>
-                </Press>
-              </div>
-
-            </div>
-          </Reveal>
+        {/* ═══ Cierre ══════════════════════════════════════════════════════ */}
+        <section className="relative overflow-hidden" style={{ background: degradado.profundo }}>
+          <Orbitas className="pointer-events-none absolute -left-[16%] top-[-30%] h-[40rem] w-[40rem] opacity-30" />
+          <div aria-hidden="true" className="landing-aurora pointer-events-none absolute left-1/2 top-1/2 h-[34rem] w-[34rem] -translate-x-1/2 -translate-y-1/2 rounded-full blur-[120px]" style={{ background: degradado.auroraCian }} />
+          <div className={`${espacio.contenedor} relative grid items-center gap-[clamp(28px,5vw,72px)] py-[clamp(80px,10vw,132px)] lg:grid-cols-[minmax(0,1fr)_auto]`}>
+            <Reveal>
+              <h2 className={`max-w-[24ch] ${tipografia.h2} ${tipografia.display} text-white`}>
+                <Linea>Haz crecer tu despacho</Linea>
+                <Linea delay={tok.desfase}>con la tecnología de Grupo JIRO</Linea>
+              </h2>
+              <p className="mt-5 max-w-[52ch] text-[15.5px] leading-[1.6] text-white/75">
+                Ingresa hoy a tu Oficina Virtual y aprovecha todas las herramientas disponibles.
+              </p>
+            </Reveal>
+            <Reveal delay={0.1}>
+              <Magnetico href="/login" className={`inline-flex items-center justify-center gap-2.5 rounded-full px-[26px] py-[17px] text-[15px] font-medium leading-none text-white ${foco}`} estilo={{ background: degradado.boton, boxShadow: sombra.boton }}>
+                Ingresar <Flecha />
+              </Magnetico>
+            </Reveal>
+          </div>
         </section>
 
-        {/* ─── 8. FOOTER INSTITUCIONAL Y CRÉDITOS ───────────────────────── */}
-        <footer className="border-t border-slate-200/60 bg-white py-16 text-slate-600">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-
-            <div className="grid md:grid-cols-4 gap-10">
-
-              {/* Columna 1: Logos MOVI Digital + Grupo JIRO */}
-              <div className="md:col-span-2 space-y-4 text-left">
-                <div className="flex items-center gap-3">
-                  <MoviOfficialLogo className="h-8 w-auto" />
-                  <div className="h-5 w-px bg-slate-200" />
-                  <a href="https://www.grupojiro.com" target="_blank" rel="noopener noreferrer" className={`rounded ${FOCUS}`}>
-                    <GrupoJiroLogo className="h-9 w-auto" />
-                  </a>
+        {/* ═══ Pie ═════════════════════════════════════════════════════════ */}
+        <footer className="relative overflow-hidden bg-[#04103F] pt-[clamp(48px,6vw,72px)]">
+          <MallaPuntos className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.10]" color="rgba(255,255,255,0.7)" />
+          <div className={`${espacio.contenedor} relative`}>
+            <div className="grid gap-[clamp(28px,4vw,56px)] pb-[clamp(36px,5vw,56px)] lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
+              <div>
+                <div className="flex flex-wrap items-center gap-4">
+                  <GrupoJiroLogo className="h-[26px] w-auto" claro />
+                  <span className="hidden h-6 w-px bg-white/20 sm:block" aria-hidden="true" />
+                  <div className="flex items-center gap-2">
+                    <MoviOfficialLogo className="h-[26px] w-auto" fondoOscuro />
+                    <span className="text-[13px] text-white/60">Mi Oficina Virtual</span>
+                  </div>
                 </div>
-                <p className="text-sm text-slate-500 leading-relaxed max-w-sm">
-                  <strong className="font-semibold text-slate-700">MOVI.Digital · Mi Oficina Virtual</strong> es la plataforma de gestión operativa y comercial exclusiva de <strong className="font-semibold text-slate-700">Grupo JIRO</strong> para su red de agentes de seguros.
+                <p className="mt-5 max-w-[46ch] text-[14.5px] leading-[1.6] text-white/65">
+                  MOVI.Digital · Mi Oficina Virtual es la plataforma de gestión operativa y comercial exclusiva de Grupo JIRO para su red de agentes de seguros.
                 </p>
-                <div className="text-sm">
-                  <a href="https://www.grupojiro.com" target="_blank" rel="noopener noreferrer" className={`text-slate-500 hover:text-blue-600 underline underline-offset-4 decoration-slate-300 rounded ${FOCUS}`}>
-                    www.grupojiro.com
-                  </a>
-                </div>
-              </div>
-
-              {/* Columna 2: Módulos */}
-              <div className="space-y-3 text-left">
-                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-900">Módulos</p>
-                <ul className="space-y-2 text-sm text-slate-600">
-                  <li><button onClick={() => scrollTo('funciones')} className={`hover:text-blue-600 transition-colors cursor-pointer rounded ${FOCUS}`}>Control de Trámites</button></li>
-                  <li><button onClick={() => scrollTo('funciones')} className={`hover:text-blue-600 transition-colors cursor-pointer rounded ${FOCUS}`}>Mi CRM de Asesor</button></li>
-                  <li><button onClick={() => scrollTo('funciones')} className={`hover:text-blue-600 transition-colors cursor-pointer rounded ${FOCUS}`}>Central de Producción</button></li>
-                  <li><button onClick={() => scrollTo('mi-web')} className={`hover:text-blue-600 transition-colors cursor-pointer rounded ${FOCUS}`}>Mi Página Web</button></li>
-                </ul>
-              </div>
-
-              {/* Columna 3: Ecosistema JIRO */}
-              <div className="space-y-3 text-left">
-                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-900">Ecosistema</p>
-                <ul className="space-y-2 text-sm text-slate-600">
-                  <li><a href="https://app.movi.digital/login" className={`hover:text-blue-600 transition-colors rounded ${FOCUS}`}>Ingresar al Portal</a></li>
-                  <li><a href="https://seguwallet.mx" target="_blank" rel="noopener noreferrer" className={`hover:text-blue-600 transition-colors rounded ${FOCUS}`}>Seguwallet</a></li>
-                  <li><a href="https://seguros.education" target="_blank" rel="noopener noreferrer" className={`hover:text-blue-600 transition-colors rounded ${FOCUS}`}>Seguros Education</a></li>
-                  <li><a href="https://www.grupojiro.com" target="_blank" rel="noopener noreferrer" className={`hover:text-blue-600 transition-colors rounded ${FOCUS}`}>Grupo JIRO</a></li>
-                </ul>
-              </div>
-
-            </div>
-
-            {/* Copyright y Créditos de Mekate Studio */}
-            <div className="pt-8 border-t border-slate-200/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-slate-500">
-              <p>© {new Date().getFullYear()} MOVI Digital · Grupo JIRO. Todos los derechos reservados.</p>
-
-              <div className="flex items-center gap-1.5 text-slate-500">
-                <span>Desarrollado por</span>
-                <a
-                  href="https://mekate.mx"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`font-semibold text-slate-800 hover:text-blue-600 transition-colors flex items-center gap-1 rounded ${FOCUS}`}
-                >
-                  <span>Mekate Studio</span>
-                  <ExternalLink className="w-3 h-3 text-slate-400" {...ICON} />
+                <a href="https://www.grupojiro.com" target="_blank" rel="noopener noreferrer" className={`mt-4 inline-flex text-[14.5px] transition-colors duration-200 hover:text-white ${foco}`} style={{ color: color.cian }}>
+                  www.grupojiro.com
                 </a>
               </div>
+
+              <div>
+                <h4 className="mb-4 font-display text-[14px] font-medium tracking-[0.02em] text-white/50">MÓDULOS</h4>
+                <ul className="grid gap-[11px]">
+                  {PIE_MODULOS.map(([t, h]) => (
+                    <li key={t}>
+                      <a href={h} className={`text-[14.5px] text-white/75 transition-colors duration-200 hover:text-white ${foco}`}>
+                        {t}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <h4 className="mb-4 font-display text-[14px] font-medium tracking-[0.02em] text-white/50">ECOSISTEMA</h4>
+                <ul className="grid gap-[11px]">
+                  {PIE_ECOSISTEMA.map(([t, h]) => (
+                    <li key={t}>
+                      <a href={h} {...(h.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={`text-[14.5px] text-white/75 transition-colors duration-200 hover:text-white ${foco}`}>
+                        {t}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/12 py-6 text-[13.5px] text-white/55">
+              <p className="m-0">© {ANIO} MOVI Digital · Grupo JIRO. Todos los derechos reservados.</p>
+              <nav className="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Legal">
+                <a href="/legal/privacidad-movi.html" className={`transition-colors duration-200 hover:text-white ${foco}`}>Aviso de Privacidad</a>
+                <a href="/legal/soporte.html" className={`transition-colors duration-200 hover:text-white ${foco}`}>Soporte</a>
+                <a href="https://mekate.mx" target="_blank" rel="noopener noreferrer" className={`transition-colors duration-200 hover:text-white ${foco}`}>Mekate Studio</a>
+              </nav>
+            </div>
           </div>
+          <Ola className="landing-ola block w-[104%] max-w-none rotate-180" />
         </footer>
-
       </div>
     </>
   );

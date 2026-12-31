@@ -65,9 +65,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-const SEGUWALLET_URL = "https://app.movi.digital/seguwallet";
-const SEGUWALLET_LOGO = "https://app.movi.digital/logojiro.png";
-const PRIVACY_URL = "https://app.movi.digital/aviso-privacidad";
+const SEGUWALLET_URL = "https://movi.digital/seguwallet";
+const SEGUWALLET_LOGO = "https://movi.digital/logojiro.png";
+const PRIVACY_URL = "https://movi.digital/aviso-privacidad";
 const DEFAULT_PRIMARY = "#1C37E0";
 const DEFAULT_SECONDARY = "#1228B8";
 

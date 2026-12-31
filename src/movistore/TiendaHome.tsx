@@ -173,12 +173,12 @@ export function TiendaHome() {
           property="og:description"
           content="Explora el catálogo de productos, herramientas y servicios oficiales de MOVI Digital para agentes de seguros."
         />
-        <meta property="og:image" content="https://app.movi.digital/movirecurso_7.png" />
+        <meta property="og:image" content="https://movi.digital/movirecurso_7.png" />
         <meta property="og:url" content="https://tienda.movi.digital/" />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="MOVI Store — Catálogo Oficial" />
-        <meta name="twitter:image" content="https://app.movi.digital/movirecurso_7.png" />
+        <meta name="twitter:image" content="https://movi.digital/movirecurso_7.png" />
         <meta name="theme-color" content="#164281" />
       </Helmet>
 
@@ -206,7 +206,7 @@ export function TiendaHome() {
           <div className="flex items-center gap-2 sm:gap-3">
             <BotonCarritoPublico />
             <a
-              href="https://app.movi.digital/store"
+              href="https://movi.digital/store"
               target="_blank"
               rel="noopener noreferrer"
               className="hidden sm:inline-flex items-center gap-2 text-xs font-semibold px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/15 transition-all shadow-sm"
@@ -215,7 +215,7 @@ export function TiendaHome() {
               <ExternalLink className="w-3.5 h-3.5 text-blue-300" />
             </a>
             <a
-              href="https://app.movi.digital"
+              href="https://movi.digital"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 text-xs font-bold px-3 sm:px-4 py-2 rounded-xl bg-accent hover:bg-[#1e5fac] text-accent-foreground transition-all shadow-md shadow-blue-900/40"
@@ -462,7 +462,7 @@ export function TiendaHome() {
               {productosFiltrados.map(p => {
                 const esServicio = p.tipo_item === 'servicio';
                 const esPorPedido = p.disponibilidad === 'por_pedido';
-                const comprarUrl = `https://app.movi.digital/store?producto=${p.id}`;
+                const comprarUrl = `https://movi.digital/store?producto=${p.id}`;
                 const esPublico = esProductoPublico(p);
 
                 return (
@@ -569,7 +569,7 @@ export function TiendaHome() {
             </div>
             <div className="flex flex-wrap items-center gap-6 text-xs">
               <a
-                href="https://app.movi.digital"
+                href="https://movi.digital"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-white transition-colors"
@@ -583,7 +583,7 @@ export function TiendaHome() {
                 Catálogo Público
               </a>
               <a
-                href="https://app.movi.digital/store"
+                href="https://movi.digital/store"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-white transition-colors"

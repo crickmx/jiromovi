@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { getTipoTramiteLabel } from '@/lib/registroActividadesTypes';
 import type { Usuario } from '../../contexts/MoviAuthContext';
 import { useMiResumen } from '../../lib/useMiResumen';
+import { ConvencionEquipoCard } from './ConvencionEquipoCard';
 
 function money(n: number) {
   return n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
@@ -46,17 +47,6 @@ function Panel({
 }
 
 // ── Utilidades ─────────────────────────────────────────────────────────────
-
-function nivelChip(nivel: string) {
-  const n = nivel.toUpperCase();
-  if (n.includes('ORO') || n.includes('MAX') || n.includes('MÁX'))
-    return <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">🥇 {nivel}</span>;
-  if (n.includes('PLATA'))
-    return <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-white/60">🥈 {nivel}</span>;
-  if (n.includes('BRONCE'))
-    return <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 dark:bg-orange-950/30 dark:text-orange-400">⭐ {nivel}</span>;
-  return <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500 dark:bg-white/8 dark:text-white/50">En camino</span>;
-}
 
 function estatusChip(label?: string | null) {
   if (!label) return <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-500 dark:bg-white/10 dark:text-white/50">Activo</span>;
@@ -143,78 +133,6 @@ function ProduccionPanel() {
                 <div className="h-full rounded-full" style={{ width: `${Math.min(100, prod.meta_pct ?? 0)}%`, background: 'linear-gradient(90deg,#059669,#34D399)' }} />
               </div>
               <p className="text-[10.5px] text-neutral-400 dark:text-white/40 mt-1">Meta {money(prod.meta_monto)}</p>
-            </div>
-          )}
-        </>
-      )}
-    </Panel>
-  );
-}
-
-
-// ── Convención panel ─────────────────────────────────────
-// Los 5 de mayor prima PONDERADA del equipo — que es con la que se mide la
-// convención, no con la prima a secas (TablaPonderacion en bonos). Van los
-// cinco primeros aunque todavía no alcancen nivel: el gerente necesita ver a
-// quién le falta poco, no solo a quien ya llegó.
-
-function MetasPanel() {
-  const data = useMiResumen();
-
-  const ce =
-    data !== 'loading' && data !== 'error' && data.vinculado && data.aplica !== false
-      ? data.convencion_equipo
-      : null;
-
-  const top = ce?.top ?? [];
-
-  return (
-    <Panel
-      stripe="bg-gradient-to-r from-[#0284C7] to-[#38BDF8]"
-      eyebrow="Convención · oficina"
-      title="Top 5 del equipo"
-      desc="Mayor producción ponderada y su nivel"
-    >
-      {data === 'loading' ? (
-        <><Sk className="h-12" /><Sk className="h-12" /><Sk className="h-12" /><Sk className="h-12" /></>
-      ) : !ce ? (
-        <p className="text-xs text-neutral-500 dark:text-white/50 text-center py-6">Sin datos de convención del equipo</p>
-      ) : (
-        <>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">{ce.en_convencion.length}</span>
-            <span className="text-[11px] text-neutral-500 dark:text-white/50">de {ce.total_vendedores} ejecutivos ya en convención</span>
-          </div>
-
-          {top.length === 0 ? (
-            <p className="text-xs text-neutral-500 dark:text-white/50 text-center py-6">
-              Sin producción registrada en el periodo
-            </p>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              {top.map((v, i) => (
-                <div
-                  key={v.entity}
-                  className="px-3 py-2 rounded-xl bg-neutral-50 dark:bg-white/5 border border-neutral-100 dark:border-white/8"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-5 h-5 rounded-full grid place-items-center text-[10.5px] font-bold text-white flex-shrink-0 bg-sky-600 dark:bg-sky-500">
-                      {i + 1}
-                    </span>
-                    <p className="flex-1 min-w-0 text-[12px] font-bold text-neutral-900 dark:text-white truncate">{v.entity}</p>
-                    {nivelChip(v.nivel_conv)}
-                  </div>
-                  <div className="flex items-baseline justify-between mt-1 pl-7">
-                    <span className="text-[11px] font-semibold text-neutral-700 dark:text-white/70 tabular-nums">{money(v.prima_pond)}</span>
-                    <span className="text-[11px] text-neutral-500 dark:text-white/50">
-                      {v.sig_conv ? <>falta {money(v.falta_conv)} para {v.sig_conv}</> : 'nivel máximo'}
-                    </span>
-                  </div>
-                  <div className="h-1.5 bg-neutral-200 dark:bg-white/10 rounded-full overflow-hidden mt-1.5 ml-7">
-                    <div className="h-full rounded-full" style={{ width: `${v.pct_conv}%`, background: 'linear-gradient(90deg,#0284c7,#38bdf8)' }} />
-                  </div>
-                </div>
-              ))}
             </div>
           )}
         </>
@@ -360,7 +278,7 @@ export function GerenteSections({ usuario }: { usuario: Usuario }) {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 movi-stagger">
         <ProduccionPanel />
-        <MetasPanel />
+        <ConvencionEquipoCard />
         <SolicitudesPanel usuario={usuario} />
       </div>
     </div>
