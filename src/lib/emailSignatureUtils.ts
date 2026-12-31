@@ -108,7 +108,7 @@ function sanitizeUrl(value: string | null | undefined): string {
 function absoluteAssetUrl(value: string | null | undefined): string {
   const url = String(value ?? '').trim();
   if (!url) return '';
-  return url.startsWith('/') ? `https://app.movi.digital${url}` : url;
+  return url.startsWith('/') ? `https://movi.digital${url}` : url;
 }
 
 function stripPhoneFormat(phone: string | null | undefined): string {

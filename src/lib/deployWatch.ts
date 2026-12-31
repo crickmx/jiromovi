@@ -58,13 +58,14 @@ export function estadoDeBuild(args: {
 /**
  * Dominios que sirven la app en cada ambiente.
  *
- * Producción vive en `app.movi.digital`: `movi.digital` a secas es el WordPress
- * de la empresa y no publica `version.json`. El botón de Deploy dice
- * "movi.digital" por costumbre, así que se aceptan los dos nombres.
+ * Producción vive en `movi.digital` (el sitio y la app comparten dominio desde
+ * el movimiento de dominio; `version.json` está ahí). `app.movi.digital` y
+ * `www.movi.digital` sólo hacen 301 al dominio raíz y se aceptan como alias
+ * porque el botón de Deploy y los enlaces viejos siguen nombrándolos.
  */
 export const HOST_POR_AMBIENTE: Record<'beta' | 'produccion', string[]> = {
   beta: ['beta.movi.digital'],
-  produccion: ['app.movi.digital', 'produccion.movi.digital', 'movi.digital'],
+  produccion: ['movi.digital', 'www.movi.digital', 'app.movi.digital', 'produccion.movi.digital'],
 };
 
 /**

@@ -13,7 +13,7 @@ const corsHeaders = {
 const MAX_SUBJECT_LENGTH = 140;
 const MAX_ATTACHMENT_SIZE_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_ATTACHMENT_SIZE_BYTES = 25 * 1024 * 1024;
-const BASE_URL = "https://app.movi.digital";
+const BASE_URL = "https://movi.digital";
 
 // ============================================================
 // Types

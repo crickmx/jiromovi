@@ -74,7 +74,9 @@ const isTiendaSite     = HOST === 'tienda.movi.digital'
   || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('site') === 'tienda');
 const isMoviMainSite   = HOST === 'movi.digital' || HOST === 'www.movi.digital'
   || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('site') === 'movi');
-// Everything else (app.movi.digital, beta.movi.digital, localhost, Bolt preview, etc.) is MOVI App
+// Todo lo demás (beta.movi.digital, localhost, vistas previas) es la app MOVI.
+// `app.movi.digital` ya NO llega aquí: hace 301 a movi.digital en el servidor,
+// en todas las rutas, y ahí monta `MoviMainSiteApp` (sitio + app completa).
 
 // ── Redirect helper for landings.movi.digital/mutuus -> mutuus.mx ──────────
 function RedirectToMutuusMx() {

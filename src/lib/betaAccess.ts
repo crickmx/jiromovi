@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 
-export const PROD_ORIGIN = 'https://app.movi.digital';
+export const PROD_ORIGIN = 'https://movi.digital';
 export const BETA_ORIGIN = 'https://beta.movi.digital';
 
 const SKIP_BETA_KEY = 'movi_skip_beta_redirect';

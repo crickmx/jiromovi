@@ -39,7 +39,7 @@ interface AulaSession {
 // Absoluta a propósito: también va en og:image y en el JSON-LD, que los
 // buscadores leen sin resolver rutas relativas. (La de movi.digital/wp-content
 // dejó de existir junto con ese WordPress.)
-const SE_LOGO = 'https://app.movi.digital/movirecurso_11.png';
+const SE_LOGO = 'https://movi.digital/movirecurso_11.png';
 
 function cn(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(' ');

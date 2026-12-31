@@ -44,7 +44,7 @@ function safeUrl(value: unknown): string {
 function absoluteAssetUrl(value: unknown): string {
   const url = String(value ?? "").trim();
   if (!url) return "";
-  return url.startsWith("/") ? `https://app.movi.digital${url}` : url;
+  return url.startsWith("/") ? `https://movi.digital${url}` : url;
 }
 
 function renderSignature(template: string, context: Record<string, unknown>): string {

@@ -68,7 +68,7 @@ const corsHeaders = {
 };
 
 const MAX_SUBJECT_LENGTH = 140;
-const BASE_URL = "https://app.movi.digital";
+const BASE_URL = "https://movi.digital";
 const TIPO_TRAMITE_LABELS: Record<string, string> = {
   cotizacion_emision: "Cotización / Emisión",
   correccion_comisiones: "Corrección de comisiones",

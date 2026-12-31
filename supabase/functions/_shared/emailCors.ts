@@ -1,6 +1,17 @@
+// Orígenes por defecto. El proyecto define el secreto MOVI_ALLOWED_ORIGINS y
+// cuando existe MANDA ÉL (ver `allowed` más abajo): esta lista es el respaldo
+// para un proyecto sin el secreto.
+//
+// `https://movi.digital` es donde viven el sitio y la app desde el movimiento de
+// dominio; sin él, el navegador bloquea todas las llamadas del módulo de correo
+// (síntoma: el gestor de correo "no carga" y el preflight responde 403 sin
+// cabecera de CORS). Los otros dos se conservan: beta es otro despliegue y
+// app.movi.digital sigue siendo alias con 301 para clientes y enlaces viejos.
 const DEFAULT_ALLOWED_ORIGINS = [
-  "https://app.movi.digital",
+  "https://movi.digital",
+  "https://www.movi.digital",
   "https://beta.movi.digital",
+  "https://app.movi.digital",
 ];
 
 export function emailCorsHeaders(req: Request): Record<string, string> | null {

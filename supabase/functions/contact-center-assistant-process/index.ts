@@ -301,7 +301,7 @@ async function resolveResponsibleEmployee(
   return null;
 }
 
-const BASE_APP_URL = "https://app.movi.digital";
+const BASE_APP_URL = "https://movi.digital";
 
 interface CreateTramiteResult {
   ticket_id: string | null;
@@ -1081,7 +1081,7 @@ Deno.serve(async (req: Request) => {
 
           if (ticketId) {
             const tramiteLink = `${BASE_APP_URL}/tramites/${ticketId}`;
-            if (assistant.completion_message && !assistant.completion_message.includes("app.movi.digital")) {
+            if (assistant.completion_message && !/movi\.digital/.test(assistant.completion_message)) {
               // Replace variables in custom message
               replyMsg = assistant.completion_message
                 .replace(/\{\{nombre_responsable\}\}/g, displayName)

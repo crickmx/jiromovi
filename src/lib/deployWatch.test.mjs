@@ -58,7 +58,7 @@ assert.equal(huellaDeBuild({}), null);
 assert.equal(puedeSeguirse('beta', 'beta.movi.digital'), true);
 assert.equal(puedeSeguirse('produccion', 'beta.movi.digital'), false);
 assert.equal(puedeSeguirse('produccion', 'movi.digital'), true);
-// Producción vive en app.movi.digital; movi.digital a secas es el WordPress.
+// Producción vive en movi.digital; app.movi.digital es alias con 301.
 assert.equal(puedeSeguirse('produccion', 'app.movi.digital'), true);
 assert.equal(puedeSeguirse('beta', 'app.movi.digital'), false);
 assert.equal(puedeSeguirse('beta', 'localhost'), false);
