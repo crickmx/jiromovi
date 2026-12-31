@@ -911,7 +911,7 @@ export default function MoviProductLanding() {
                 </div>
                 <div
                   aria-hidden="true"
-                  className="landing-flota pointer-events-none absolute -right-3 -top-6 hidden h-14 w-14 place-items-center rounded-2xl border border-[#D8DEFA] bg-white/80 shadow-[0_16px_40px_-20px_rgba(14,35,226,0.6)] backdrop-blur-sm lg:grid"
+                  className="landing-flota pointer-events-none absolute -right-9 -top-8 hidden h-14 w-14 place-items-center rounded-2xl border border-[#D8DEFA] bg-white/80 shadow-[0_16px_40px_-20px_rgba(14,35,226,0.6)] backdrop-blur-sm lg:grid"
                 >
                   <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
                     <path d="M3 13l8-9 8 9v6H3v-6z" stroke="#0E23E2" strokeWidth="1.4" strokeLinejoin="round" />
