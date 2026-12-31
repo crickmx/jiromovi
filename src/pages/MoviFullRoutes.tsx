@@ -192,6 +192,7 @@ export default function MoviFullRoutes({ landingEnRaiz = false }: { landingEnRai
         <Route path="/registro-at" element={<Alta brand="agente_total" />} />
         <Route path="/alta/simular" element={<AltaSimular />} />
         <Route path="/registro-personal" element={<RegistroPersonal />} />
+        <Route path="/alta-personal" element={<Navigate to="/registro-personal" replace />} />
         <Route path="/p/:slug" element={<PaginaPublicaAsesor />} />
         <Route path="/cotizar/formularios/:slug" element={<PublicQuoteForm />} />
         <Route path="/agenda/:eventTypeId" element={<AgendaPublica />} />
