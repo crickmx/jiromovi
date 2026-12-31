@@ -10,6 +10,16 @@ export function isBetaHost(): boolean {
 }
 
 /**
+ * Host público de marketing (movi.digital / www.movi.digital). Ahí vive la
+ * landing, no la app: entrar o iniciar sesión en ese host nunca debe desviar a
+ * beta.movi.digital.
+ */
+export function isMoviMainHost(): boolean {
+  const h = window.location.hostname;
+  return h === 'movi.digital' || h === 'www.movi.digital';
+}
+
+/**
  * Rutas que por ahora sólo viven en beta. Hoy está VACÍA: lo que había sólo en
  * beta (/saludtoday, /asistencia) se publicó a producción, así que el menú, los
  * hubs y el dashboard lo muestran en los dos entornos. El mecanismo se conserva
