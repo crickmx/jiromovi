@@ -40,7 +40,7 @@ export default function TerminarTramiteModal({ tramiteId, folio, tipoTramite, us
           const fins: Opcion[] = campo.config.opciones.filter((o: any) => o.clasificacion === 'terminacion');
           setOpciones(fins);
           setEstatusCampoId(campo.id);
-          if (fins.length > 0) setSlug(fins[0].slug);
+          // Sin preselección: el estatus de cierre se elige a mano (TKC7E5B).
         }
       }
       setLoading(false);
@@ -55,33 +55,43 @@ export default function TerminarTramiteModal({ tramiteId, folio, tipoTramite, us
 
     const now = new Date().toISOString();
 
-    // Actualizar estatus FormBuilder si existe
-    if (estatusCampoId && slug) {
-      const opcion = opciones.find(o => o.slug === slug);
-      await supabase.from('tramite_respuestas').upsert(
-        { tramite_id: tramiteId, campo_id: estatusCampoId, valor_json: slug },
-        { onConflict: 'tramite_id,campo_id' }
-      );
-      await supabase.from('tickets').update({
-        custom_estatus_label: opcion?.label ?? null,
-        custom_estatus_color: opcion?.color ?? '#059669',
-        cerrado_en: now,
-        cerrado_por: usuarioId,
-        requiere_atencion_manual: false,
-      }).eq('id', tramiteId);
-    } else {
-      await supabase.from('tickets').update({
-        cerrado_en: now,
-        cerrado_por: usuarioId,
-        requiere_atencion_manual: false,
-      }).eq('id', tramiteId);
-    }
+    try {
+      // Actualizar estatus FormBuilder si existe
+      if (estatusCampoId && slug) {
+        const opcion = opciones.find(o => o.slug === slug);
+        const { error: errRespuesta } = await supabase.from('tramite_respuestas').upsert(
+          { tramite_id: tramiteId, campo_id: estatusCampoId, valor_json: slug },
+          { onConflict: 'tramite_id,campo_id' }
+        );
+        if (errRespuesta) throw new Error(errRespuesta.message);
+        const { error: errTicket } = await supabase.from('tickets').update({
+          custom_estatus_label: opcion?.label ?? null,
+          custom_estatus_color: opcion?.color ?? '#059669',
+          cerrado_en: now,
+          cerrado_por: usuarioId,
+          requiere_atencion_manual: false,
+        }).eq('id', tramiteId);
+        if (errTicket) throw new Error(errTicket.message);
+      } else {
+        const { error: errTicket } = await supabase.from('tickets').update({
+          cerrado_en: now,
+          cerrado_por: usuarioId,
+          requiere_atencion_manual: false,
+        }).eq('id', tramiteId);
+        if (errTicket) throw new Error(errTicket.message);
+      }
 
-    await supabase.from('ticket_comentarios').insert({
-      ticket_id: tramiteId,
-      usuario_id: usuarioId,
-      mensaje: comentario.trim(),
-    });
+      const { error: errComentario } = await supabase.from('ticket_comentarios').insert({
+        ticket_id: tramiteId,
+        usuario_id: usuarioId,
+        mensaje: comentario.trim(),
+      });
+      if (errComentario) throw new Error(errComentario.message);
+    } catch {
+      setSaving(false);
+      setErr('No se pudo terminar el trámite. Inténtalo de nuevo.');
+      return;
+    }
 
     setSaving(false);
     onConfirm();
@@ -109,9 +119,10 @@ export default function TerminarTramiteModal({ tramiteId, folio, tipoTramite, us
             <>
               {opciones.length > 0 && (
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1.5">Estatus de cierre</label>
+                  <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1.5">Estatus de cierre <span className="text-red-500">*</span></label>
                   <select value={slug} onChange={e => setSlug(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-neutral-300 dark:border-neutral-600 rounded-xl bg-surface-card dark:bg-neutral-800 text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="" disabled>Elige un estatus de cierre…</option>
                     {opciones.map(o => <option key={o.slug} value={o.slug}>{o.label}</option>)}
                   </select>
                 </div>
@@ -133,7 +144,7 @@ export default function TerminarTramiteModal({ tramiteId, folio, tipoTramite, us
               </div>
 
               <div className="flex gap-2 pt-1">
-                <button onClick={confirmar} disabled={saving || !comentario.trim()}
+                <button onClick={confirmar} disabled={saving || !comentario.trim() || (opciones.length > 0 && !slug)}
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-emerald-600 text-white text-sm rounded-xl hover:bg-emerald-700 transition-colors disabled:opacity-40">
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
                   Terminar trámite
