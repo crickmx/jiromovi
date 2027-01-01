@@ -7,10 +7,12 @@ import { createClient } from "npm:@supabase/supabase-js@2";
  * Expone, solo para el espacio privado de Christofer en Muse, los trámites
  * asignados a los grupos Admin/Administración y Desarrollo: listar, ver,
  * editar, comentar, resolver y reabrir, sin entrar a MOVI Digital.
- * También los usuarios por activar (estado = 'pendiente'): listar, ver,
- * editar y activar, igual que UsuariosPendientes en MOVI (estado = 'activo'
- * + notificación transaccional 'cuenta_activada'). Sin datos bancarios ni
- * contraseñas: nunca se seleccionan esas columnas.
+ * También todos los usuarios (Directorio de MOVI): listar con filtros, ver,
+ * editar, habilitar/deshabilitar (réplica de toggle_user_active_status:
+ * activo + estado sincronizados y audit_logs, sin autodesactivarse) y enviar
+ * acceso (send-login-code al correo laboral, como UserModal). Los pendientes
+ * además se activan con notificación transaccional 'cuenta_activada'.
+ * Sin datos bancarios ni contraseñas: nunca se seleccionan esas columnas.
  *
  * Seguridad:
  * - Requiere el header `x-cricket-key` igual al secreto CRICKET_TRAMITES_API_KEY
@@ -55,7 +57,7 @@ const SELECT_TRAMITE =
   "id, folio, tipo_tramite, prioridad, poliza, instrucciones, fecha_creacion, ultima_modificacion, cerrado_en, fecha_promesa_entrega, requiere_atencion_manual, custom_estatus_label, custom_estatus_color, grupo_asignado_id, assigned_to_user_id, creado_por, agente_id, estatus:estatus_id(id, nombre, color, orden), grupo:grupo_asignado_id(id, nombre, area_categoria), responsable:assigned_to_user_id(id, nombre_completo), solicitante:creado_por(id, nombre_completo), agente:agente_id(id, nombre_completo)" as const;
 
 const SELECT_USUARIO_PENDIENTE =
-  "id, nombre, apellidos, nombre_completo, rol, puesto, oficina_id, email_laboral, email_personal, celular_personal, celular_laboral, extension_telefonica, imagen_perfil_url, estado, activo, fecha_ingreso, fecha_nacimiento, cedula_cnsf, created_at, updated_at, oficina:oficina_id(id, nombre)" as const;
+  "id, nombre, apellidos, nombre_completo, rol, puesto, oficina_id, email_laboral, email_personal, celular_personal, celular_laboral, extension_telefonica, imagen_perfil_url, estado, activo, fecha_ingreso, fecha_nacimiento, cedula_cnsf, seguros_express_habilitado, created_at, updated_at, oficina:oficina_id(id, nombre)" as const;
 
 const ROLES_USUARIO = ["Administrador", "Gerente", "Empleado", "Agente", "Ejecutivo"];
 
@@ -321,11 +323,10 @@ Deno.serve(async (req) => {
         const { data, error } = await supabase.from("usuarios")
           .select(SELECT_USUARIO_PENDIENTE)
           .eq("id", String(body.id ?? ""))
-          .eq("estado", "pendiente")
           .eq("is_deleted", false)
           .maybeSingle();
         if (error) throw new Error(error.message);
-        if (!data) return json({ error: "Usuario pendiente no encontrado" }, 404);
+        if (!data) return json({ error: "Usuario no encontrado" }, 404);
         return json({ usuario: data });
       }
 
@@ -333,7 +334,7 @@ Deno.serve(async (req) => {
         const falta = requiereActor(); if (falta) return falta;
         const editables = ["nombre", "apellidos", "puesto", "email_laboral", "email_personal",
           "celular_personal", "celular_laboral", "extension_telefonica", "fecha_ingreso",
-          "fecha_nacimiento", "cedula_cnsf"] as const;
+          "fecha_nacimiento", "cedula_cnsf", "seguros_express_habilitado"] as const;
         const cambios: Record<string, unknown> = {};
         for (const campo of editables) {
           if (campo in body) cambios[campo] = body[campo] === "" ? null : body[campo];
@@ -344,11 +345,10 @@ Deno.serve(async (req) => {
         cambios.updated_at = new Date().toISOString();
         const { data, error } = await supabase.from("usuarios").update(cambios)
           .eq("id", String(body.id ?? ""))
-          .eq("estado", "pendiente")
           .eq("is_deleted", false)
           .select(SELECT_USUARIO_PENDIENTE).maybeSingle();
         if (error) throw new Error(error.message);
-        if (!data) return json({ error: "Usuario pendiente no encontrado" }, 404);
+        if (!data) return json({ error: "Usuario no encontrado" }, 404);
         return json({ usuario: data });
       }
 
@@ -384,6 +384,109 @@ Deno.serve(async (req) => {
           p_accion_url: "/dashboard",
         });
         return json({ usuario: data, notificacion_enviada: !errNotif });
+      }
+
+      case "usuarios_listar": {
+        const limit = Math.min(Math.max(Number(body.limit ?? 100), 1), 300);
+        const offset = Math.max(Number(body.offset ?? 0), 0);
+        let q = supabase.from("usuarios")
+          .select(SELECT_USUARIO_PENDIENTE, { count: "exact" })
+          .eq("is_deleted", false);
+        const estado = String(body.estado ?? "todos");
+        if (estado === "activos") q = q.eq("activo", true);
+        if (estado === "inactivos") q = q.eq("activo", false).neq("estado", "pendiente");
+        if (estado === "pendientes") q = q.eq("estado", "pendiente");
+        if (body.rol) q = q.eq("rol", body.rol);
+        if (body.oficina_id) q = q.eq("oficina_id", body.oficina_id);
+        if (body.q) {
+          const term = String(body.q).replace(/[%,()]/g, " ").trim();
+          if (term) q = q.or(`nombre_completo.ilike.%${term}%,nombre.ilike.%${term}%,apellidos.ilike.%${term}%,email_laboral.ilike.%${term}%,email_personal.ilike.%${term}%,celular_personal.ilike.%${term}%`);
+        }
+        const [{ data, error, count }, oficinasRes, conteosRes] = await Promise.all([
+          q.order("activo", { ascending: true }).order("nombre_completo", { ascending: true })
+            .range(offset, offset + limit - 1),
+          supabase.from("oficinas").select("id, nombre").eq("activa", true).order("nombre"),
+          supabase.from("usuarios").select("activo, estado").eq("is_deleted", false).limit(5000),
+        ]);
+        if (error) throw new Error(error.message);
+        if (oficinasRes.error) throw new Error(oficinasRes.error.message);
+        const todos = conteosRes.data ?? [];
+        return json({
+          usuarios: data ?? [], total: count ?? 0,
+          oficinas: oficinasRes.data ?? [], roles: ROLES_USUARIO,
+          conteos: {
+            todos: todos.length,
+            activos: todos.filter((u) => u.activo).length,
+            inactivos: todos.filter((u) => !u.activo && u.estado !== "pendiente").length,
+            pendientes: todos.filter((u) => u.estado === "pendiente").length,
+          },
+        });
+      }
+
+      case "habilitar_usuario": {
+        const falta = requiereActor(); if (falta) return falta;
+        const nuevoActivo = body.activo === true;
+        const { data: previo, error: errPrevio } = await supabase.from("usuarios")
+          .select(SELECT_USUARIO_PENDIENTE)
+          .eq("id", String(body.id ?? ""))
+          .eq("is_deleted", false)
+          .maybeSingle();
+        if (errPrevio) throw new Error(errPrevio.message);
+        if (!previo) return json({ error: "Usuario no encontrado" }, 404);
+        if (previo.id === actor!.id && !nuevoActivo) {
+          return json({ error: "No puedes desactivar tu propia cuenta" }, 409);
+        }
+        if (previo.activo === nuevoActivo && previo.estado !== "pendiente") {
+          return json({ usuario: previo, changed: false });
+        }
+        const nuevoEstado = nuevoActivo ? "activo" : "inactivo";
+        const { data, error } = await supabase.from("usuarios")
+          .update({ activo: nuevoActivo, estado: nuevoEstado, updated_at: new Date().toISOString() })
+          .eq("id", previo.id)
+          .select(SELECT_USUARIO_PENDIENTE).single();
+        if (error) throw new Error(error.message);
+        await supabase.from("audit_logs").insert({
+          performed_by: actor!.id,
+          action: nuevoActivo ? "activate_user" : "deactivate_user",
+          target_user_id: previo.id,
+          target_resource_type: "usuarios",
+          target_resource_id: previo.id,
+          details: {
+            target_email: previo.email_laboral, target_nombre: previo.nombre_completo,
+            old_activo: previo.activo, new_activo: nuevoActivo,
+            old_estado: previo.estado, new_estado: nuevoEstado, via: "MOVI Center (Cricket)",
+          },
+        });
+        return json({ usuario: data, changed: true });
+      }
+
+      case "enviar_acceso": {
+        const falta = requiereActor(); if (falta) return falta;
+        const { data: usuario, error: errU } = await supabase.from("usuarios")
+          .select("id, nombre_completo, email_laboral, activo, estado")
+          .eq("id", String(body.id ?? ""))
+          .eq("is_deleted", false)
+          .maybeSingle();
+        if (errU) throw new Error(errU.message);
+        if (!usuario) return json({ error: "Usuario no encontrado" }, 404);
+        if (!usuario.email_laboral) return json({ error: "El usuario no tiene correo laboral" }, 409);
+        const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-login-code`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            "apikey": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+          },
+          body: JSON.stringify({ email: usuario.email_laboral, platform: "movi" }),
+        });
+        if (res.status === 429) {
+          return json({ ok: true, enviado: false, aviso: "Ya se envió un código hace poco; espera unos minutos para reenviar." });
+        }
+        if (!res.ok) {
+          const detalle = (await res.text()).slice(0, 300);
+          return json({ error: `send-login-code respondió ${res.status}: ${detalle}` }, 502);
+        }
+        return json({ ok: true, enviado: true, email: usuario.email_laboral });
       }
 
       default:
