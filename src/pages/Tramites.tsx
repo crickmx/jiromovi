@@ -148,6 +148,10 @@ export function Tramites() {
   const dragStartClientRef = useRef({ x: 0, y: 0 });
   const dragMovedRef = useRef(false);
   const dragHoverColRef = useRef<'atencion' | 'proceso' | 'terminados' | null>(null);
+  // Espejo en estado del hover para resaltar la columna destino como en el Kanban
+  // del CRM (TareasKanban): fondo tintado + borde punteado. Solo se actualiza al
+  // cruzar de columna, no en cada pointermove.
+  const [dragHoverCol, setDragHoverCol] = useState<'atencion' | 'proceso' | 'terminados' | null>(null);
   // El pointer capture solo redirige eventos de Pointer, no el click nativo del mouse —
   // al soltar sobre otra tarjeta, esa tarjeta recibe el click real. Se suprime ese click
   // fantasma justo después de un arrastre real (moved=true), sin importar dónde caiga.
@@ -165,8 +169,8 @@ export function Tramites() {
   const suppressClickRef = useRef(false);
   const DRAG_THRESHOLD = 4;
   const KANBAN_COL_COLORS: Record<'atencion' | 'proceso' | 'terminados', string> = {
-    atencion: '#ef4444',
-    proceso: '#f59e0b',
+    atencion: '#f97316',
+    proceso: '#3b82f6',
     terminados: '#22c55e',
   };
   const KANBAN_NEUTRAL_COLOR = '#737373';
@@ -912,16 +916,19 @@ export function Tramites() {
   const finishReturn = () => {
     const ghost = dragGhostRef.current;
     if (ghost) { ghost.style.opacity = '0'; ghost.style.scale = '0.4'; }
-    if (dragOriginElRef.current) dragOriginElRef.current.style.opacity = '';
+    if (dragOriginElRef.current) { dragOriginElRef.current.style.opacity = ''; dragOriginElRef.current.style.transform = ''; }
     dragOriginElRef.current = null;
     dragPhaseRef.current = 'idle';
+    setDragHoverCol(null);
     stopDragLoop();
   };
 
   const finishGhostSuccess = () => {
     const ghost = dragGhostRef.current;
     if (ghost) { ghost.style.opacity = '0'; ghost.style.scale = '0.4'; }
+    if (dragOriginElRef.current) { dragOriginElRef.current.style.opacity = ''; dragOriginElRef.current.style.transform = ''; }
     dragOriginElRef.current = null;
+    setDragHoverCol(null);
     dragPhaseRef.current = 'idle';
     stopDragLoop();
   };
@@ -949,7 +956,12 @@ export function Tramites() {
     setGhostColor(null);
     ghost.style.opacity = '1';
     ghost.style.scale = '1';
-    if (dragOriginElRef.current) dragOriginElRef.current.style.opacity = '0';
+    // Como en el Kanban del CRM, la tarjeta origen queda visible atenuada y
+    // ligeramente rotada/escalada en vez de desaparecer.
+    if (dragOriginElRef.current) {
+      dragOriginElRef.current.style.opacity = '0.5';
+      dragOriginElRef.current.style.transform = 'rotate(2deg) scale(0.95)';
+    }
     dragPhaseRef.current = 'dragging';
     if (dragRafIdRef.current == null) dragRafIdRef.current = requestAnimationFrame(runDragLoop);
   };
@@ -984,6 +996,7 @@ export function Tramites() {
     const col = (colEl?.dataset.kanbanCol as 'atencion' | 'proceso' | 'terminados' | undefined) ?? null;
     if (col !== dragHoverColRef.current) {
       dragHoverColRef.current = col;
+      setDragHoverCol(col);
       setGhostColor(col);
     }
   };
@@ -1015,6 +1028,7 @@ export function Tramites() {
     }
 
     if (!opened) {
+      setDragHoverCol(null);
       dragPhaseRef.current = 'returning';
       dragTargetRef.current = { ...dragOriginPointRef.current };
     }
@@ -1825,7 +1839,7 @@ export function Tramites() {
 
           {/* Columna 1: Requiere atención */}
           <div
-            className="flex flex-col gap-3"
+            className={`flex flex-col gap-3 min-h-[240px] rounded-2xl p-2 -m-2 transition-colors ${dragHoverCol === 'atencion' ? 'bg-orange-50/70 dark:bg-orange-900/10 outline-orange-400 outline-dashed outline-2' : ''}`}
             data-kanban-col="atencion"
           >
             <div className="pb-2 border-b-2 border-orange-400">
@@ -1867,7 +1881,7 @@ export function Tramites() {
                   onPointerMove={(e) => moveKanbanDrag(e, tramite)}
                   onPointerUp={endKanbanDrag}
                   onPointerCancel={endKanbanDrag}
-                  className={`relative bg-surface-card dark:bg-neutral-800/50 rounded-xl border border-neutral-200/60 dark:border-white/8 overflow-visible hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${puedeMoverAtencion(tramite) ? 'active:cursor-grabbing' : ''}`}
+                  className={`relative bg-surface-card dark:bg-neutral-800/50 rounded-xl border border-neutral-200/60 dark:border-white/8 overflow-visible hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${puedeMoverAtencion(tramite) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                 >
                   {!tramite.cerrado_en && (
                     <button onClick={(e) => handleMarkAsRead(e, tramite.id)} className="absolute -top-1.5 -right-1.5 z-10" title="Marcar como leído">
@@ -1933,7 +1947,7 @@ export function Tramites() {
 
           {/* Columna 2: En proceso */}
           <div
-            className="flex flex-col gap-3"
+            className={`flex flex-col gap-3 min-h-[240px] rounded-2xl p-2 -m-2 transition-colors ${dragHoverCol === 'proceso' ? 'bg-blue-50/70 dark:bg-blue-900/10 outline-blue-400 outline-dashed outline-2' : ''}`}
             data-kanban-col="proceso"
           >
             <div className="pb-2 border-b-2 border-blue-400">
@@ -1972,7 +1986,7 @@ export function Tramites() {
                   onPointerMove={(e) => moveKanbanDrag(e, tramite)}
                   onPointerUp={endKanbanDrag}
                   onPointerCancel={endKanbanDrag}
-                  className={`relative bg-surface-card dark:bg-neutral-800/50 rounded-xl border border-neutral-200/60 dark:border-white/8 overflow-visible hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${puedeMoverAtencion(tramite) ? 'active:cursor-grabbing' : ''}`}
+                  className={`relative bg-surface-card dark:bg-neutral-800/50 rounded-xl border border-neutral-200/60 dark:border-white/8 overflow-visible hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${puedeMoverAtencion(tramite) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                 >
                   <div className={`w-1.5 group-hover:w-2 shrink-0 transition-all duration-200 rounded-l-xl ${!dbColor ? fbc : ''}`} style={dbColor ? { backgroundColor: dbColor } : undefined} />
                   <div className="flex-1 min-w-0 px-3 py-3 flex flex-col gap-1">
@@ -2030,7 +2044,7 @@ export function Tramites() {
 
           {/* Columna 3: Terminados — últimos 20 días */}
           <div
-            className="flex flex-col gap-3"
+            className={`flex flex-col gap-3 min-h-[240px] rounded-2xl p-2 -m-2 transition-colors ${dragHoverCol === 'terminados' ? 'bg-green-50/70 dark:bg-green-900/10 outline-green-400 outline-dashed outline-2' : ''}`}
             data-kanban-col="terminados"
           >
             <div className="pb-2 border-b-2 border-green-400">
