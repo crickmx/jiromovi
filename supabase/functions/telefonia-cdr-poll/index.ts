@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 
 const UCCPBX_CA = `-----BEGIN CERTIFICATE-----
 MIIFHjCCAwYCCQDigYY7NhwbazANBgkqhkiG9w0BAQsFADBQMQswCQYDVQQGEwJD
@@ -107,8 +108,8 @@ async function __moviGuard(
     new Response(JSON.stringify({ success: false, error: msg }), { status, headers: h });
 
   const url = Deno.env.get("SUPABASE_URL")!;
-  const legacyService = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? legacyService;
+  const legacyService = getSupabaseSecretKey() ?? "";
+  const anon = getSupabasePublishableKey() ?? legacyService;
   const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   const apikeyHdr = (req.headers.get("apikey") ?? "").trim();
 
@@ -326,7 +327,7 @@ Deno.serve(async (req: Request) => {
   const pbxPassRaw = (Deno.env.get("YEASTAR_PBX_PASSWORD_ENCODED") || "").trim();
   const pbxPass = pbxPassRaw || ENCODED_FALLBACK;
   const sbUrl = Deno.env.get("SUPABASE_URL") || "";
-  const sbKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const sbKey = getSupabaseSecretKey() || "";
 
   console.log(`INIT: user="${pbxUser}" pass_from_secret=${pbxPassRaw.length > 0} pass_len=${pbxPass.length}`);
 

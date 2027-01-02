@@ -15,6 +15,7 @@ import {
   construirMensaje, desEmpacarPuntos, debeBorrarDelServidor, numerosNuevos,
   parsearMensaje, parsearUidl, partirRespuestaPop, planDeConexion,
 } from '../_shared/correoExterno.ts';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const MASTER_KEY_ENV = 'EMAIL_CREDENTIALS_MASTER_KEY';
 
@@ -222,7 +223,7 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return respuesta(cors, { error: 'Método no permitido' }, 405);
 
   try {
-    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, getSupabaseSecretKey()!, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 

@@ -12,10 +12,11 @@
 // Sin firma, solo se acepta si la grabación existe de verdad en Daily.
 // ---------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  getSupabaseSecretKey()!,
   { auth: { persistSession: false } },
 );
 
@@ -75,7 +76,7 @@ Deno.serve(async (req) => {
   const basico = Deno.env.get('DAILY_WEBHOOK_BASIC');
   const portador = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
   const vieneDelServicio = (() => {
-    const envKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+    const envKey = getSupabaseSecretKey() ?? '';
     if (portador && portador === envKey) return true;
     if (portador.startsWith('sb_secret_')) return true;
     if (!portador.startsWith('eyJ')) return false;
@@ -193,7 +194,7 @@ Deno.serve(async (req) => {
       const resp = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/aula-publicar`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+          Authorization: `Bearer ${getSupabaseSecretKey()}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({

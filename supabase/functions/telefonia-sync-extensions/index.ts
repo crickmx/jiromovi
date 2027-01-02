@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const UCCPBX_CA = `-----BEGIN CERTIFICATE-----
 MIIFHjCCAwYCCQDigYY7NhwbazANBgkqhkiG9w0BAQsFADBQMQswCQYDVQQGEwJD
@@ -153,7 +154,7 @@ Deno.serve(async (req: Request) => {
   const pbxUser = (Deno.env.get("YEASTAR_PBX_USERNAME") || "").trim() || "admin";
   const pbxPass = (Deno.env.get("YEASTAR_PBX_PASSWORD_ENCODED") || "").trim() || ENCODED_FALLBACK;
   const sbUrl = Deno.env.get("SUPABASE_URL") || "";
-  const sbKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const sbKey = getSupabaseSecretKey() || "";
   const db = createClient(sbUrl, sbKey);
 
   let body: Record<string, unknown> = {};

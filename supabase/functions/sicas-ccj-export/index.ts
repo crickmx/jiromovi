@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const PAGE_MAX = 5000;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -25,7 +26,7 @@ Deno.serve(async (req: Request) => {
 
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    getSupabaseSecretKey()!,
   );
 
   let query = supabase

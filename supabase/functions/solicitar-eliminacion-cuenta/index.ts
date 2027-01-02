@@ -21,6 +21,7 @@
 // se valida aquí adentro con auth.getUser().
 // ----------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Método no permitido' }, 405);
 
   const url = Deno.env.get('SUPABASE_URL')!;
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const serviceKey = getSupabaseSecretKey()!;
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
   let body: { plataforma?: string; motivo?: string; email?: string };

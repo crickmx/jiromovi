@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Vigilante del saldo de IA.
@@ -301,7 +302,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const serviceKey = getSupabaseSecretKey()!;
   const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
   const autorizado = isServerKeyRequest(req) || jwtRole(req.headers.get("Authorization") || "") === "service_role";

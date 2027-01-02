@@ -12,9 +12,10 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SUPABASE_SERVICE_KEY = getSupabaseSecretKey()!;
 const LECTOR_API_KEY = Deno.env.get("MOVI_BETA_API_KEY") ?? "";
 
 const COLA_URL = "https://lector.movi.digital/api/integraciones/movi_beta/cola";

@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { Resend } from "npm:resend@2.0.0";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -100,7 +101,7 @@ async function verificarLlamante(req: Request): Promise<boolean> {
   if (llaves.some((k) => k === bearer || k === apikey)) return true;
   if (!bearer) return false;
   const { createClient: crear } = await import('npm:@supabase/supabase-js@2.57.4');
-  const admin = crear(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+  const admin = crear(Deno.env.get('SUPABASE_URL') ?? '', getSupabaseSecretKey() ?? '');
   const { data } = await admin.auth.getUser(bearer);
   if (!data?.user) return false;
   const { data: u } = await admin.from('usuarios').select('activo').eq('id', data.user.id).maybeSingle();
@@ -131,7 +132,7 @@ Deno.serve(async (req) => {
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseServiceRoleKey = getSupabaseSecretKey()!;
     const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
 
     console.log('Loading email configuration from database...');

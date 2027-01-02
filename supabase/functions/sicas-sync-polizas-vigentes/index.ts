@@ -4,6 +4,7 @@ import {
   SicasSoapReportClient,
   SICAS_REPORT_KEYCODES,
 } from "../_shared/sicasSoapReportClient.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,7 +22,7 @@ Deno.serve(async (req: Request) => {
     console.log("[SICAS Sync] Iniciando sincronizacion de polizas vigentes");
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const supabaseKey = getSupabaseSecretKey();
     if (!supabaseUrl || !supabaseKey) {
       throw new Error("Variables de entorno de Supabase no configuradas");
     }

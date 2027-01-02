@@ -3,6 +3,7 @@ import { getMailboxPassword, setMailboxPassword } from '../_shared/emailCredenti
 import { emailCorsHeaders, forbiddenOriginResponse } from '../_shared/emailCors.ts';
 import { parsearFragmentos, asuntoBase, imapQuoted, valorEncabezado } from './snippet.ts';
 import { enLotes, uidsDe, llegoAlTope, UIDS_POR_COMANDO } from './lotes.ts';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 // ── Types ─────────────────────────────────────────────────────────
 
@@ -650,7 +651,7 @@ Deno.serve(async (req: Request) => {
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+      getSupabaseSecretKey()!,
     );
 
     const token = authHeader.replace('Bearer ', '');

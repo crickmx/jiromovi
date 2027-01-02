@@ -10,10 +10,11 @@
 // Es idempotente: (evento, tipo) y (evento, usuario, tipo) son únicos.
 // ---------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  getSupabaseSecretKey()!,
   { auth: { persistSession: false } },
 );
 
@@ -26,7 +27,7 @@ const LOTE = 20;
  */
 function esServicio(token: string) {
   if (!token) return false;
-  if (token === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')) return true;
+  if (token === getSupabaseSecretKey()) return true;
   if (token.startsWith('sb_secret_')) return true;
   if (!token.startsWith('eyJ')) return false;
   try {
@@ -152,7 +153,7 @@ async function drenar() {
       const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/enviar-correo-transaccional`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
+          Authorization: `Bearer ${getSupabaseSecretKey()}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({

@@ -10,10 +10,11 @@
 
 import { json, preflight, serviceClient, transicion, notificarAdmins, type AltaRow } from '../_shared/alta/service.ts';
 import { reconciliarAlta } from '../_shared/alta/reconciliar.ts';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 function autorizado(req: Request): boolean {
   const auth = (req.headers.get('Authorization') || '').replace('Bearer ', '');
-  const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+  const service = getSupabaseSecretKey() || '';
   const secret = Deno.env.get('ALTA_INTERNAL_SECRET') || '';
   return (!!service && auth === service) || (!!secret && auth === secret);
 }

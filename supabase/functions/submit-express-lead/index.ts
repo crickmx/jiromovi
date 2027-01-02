@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 // Endpoint público de captura de leads de seguros.express (Parte B.3 / D.1 / F).
 // Crea el lead, dispara la primera notificación por anillos a los agentes
@@ -66,7 +67,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseServiceKey = getSupabaseSecretKey()!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const body: ExpressLeadData = await req.json();

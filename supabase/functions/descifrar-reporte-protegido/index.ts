@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { getSupabaseSecretKey, getSupabasePublishableKey } from "../_shared/supabaseKeys.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -76,7 +77,7 @@ Deno.serve(async (req) => {
   // Verify user identity + access to tramite via RLS
   const userClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
+    getSupabasePublishableKey()!,
     { global: { headers: { Authorization: authHeader } } }
   );
 
@@ -91,7 +92,7 @@ Deno.serve(async (req) => {
   // Get TOTP secret via service role (bypasses RLS)
   const adminClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    getSupabaseSecretKey()!,
   );
 
   const { data: totpRow } = await adminClient

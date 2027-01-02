@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { esPasswordValida, errorDePasswordInvalida, mensajeDeRechazo } from "../_shared/passwordPolicy.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 // create-seguwallet-customer
 // POST: da de alta un cliente de Seguwallet (cuenta de acceso + ficha).
@@ -31,7 +32,7 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseAdmin = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      getSupabaseSecretKey()!,
       { auth: { autoRefreshToken: false, persistSession: false } },
     );
 

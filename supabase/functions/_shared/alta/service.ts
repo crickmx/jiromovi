@@ -4,6 +4,7 @@
 // ============================================================================
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { getSupabaseSecretKey } from "../supabaseKeys.ts";
 
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -26,7 +27,7 @@ export function preflight(req: Request): Response | null {
 export function serviceClient(): SupabaseClient {
   return createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    getSupabaseSecretKey()!,
     { auth: { autoRefreshToken: false, persistSession: false } },
   );
 }

@@ -2,11 +2,12 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx";
 import { marcarSiNoSeExtrajo, datosUtilesExtraidos } from "./extraccionExitosa.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const LECTOR_URL = "https://lector.movi.digital";
 const MOVI_BETA_API_KEY = Deno.env.get("MOVI_BETA_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const SUPABASE_SERVICE_KEY = getSupabaseSecretKey()!;
 const STORAGE_BUCKET = "ticket-archivos";
 
 const cors = {

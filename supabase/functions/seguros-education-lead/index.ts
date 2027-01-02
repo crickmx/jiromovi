@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -41,7 +42,7 @@ Deno.serve(async (req: Request) => {
   if (!nombre || !EMAIL_RE.test(email)) return json({ error: 'Nombre y un correo válido son obligatorios' }, 400);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-  const supabase = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const supabase = createClient(supabaseUrl, getSupabaseSecretKey()!);
 
   const { data: lead, error: leadError } = await supabase
     .from('seguros_education_leads')

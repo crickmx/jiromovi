@@ -11,6 +11,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { emailCorsHeaders, forbiddenOriginResponse } from '../_shared/emailCors.ts';
 import { configDeProveedor, proveedorOauthDe, urlDeAutorizacion, VARIABLES_OAUTH } from '../_shared/emailOauth.ts';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 function respuesta(corsHeaders: Record<string, string>, cuerpo: unknown, status = 200): Response {
   return new Response(JSON.stringify(cuerpo), {
@@ -38,7 +39,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const admin = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    const admin = createClient(supabaseUrl, getSupabaseSecretKey()!, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 

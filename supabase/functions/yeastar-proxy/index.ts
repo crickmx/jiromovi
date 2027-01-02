@@ -13,6 +13,7 @@ import {
   pbxRequest,
   generarPasswordPBX,
 } from "../_shared/yeastarPbx.ts";
+import { getSupabaseSecretKey, isSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 // Proxy del conmutador Yeastar (UCCPBX). Todo pasa por `_shared/yeastarPbx.ts`,
 // que habla TCP+TLS crudo y usa la API v1.0 con sesión `websession`: la OpenAPI
@@ -51,14 +52,14 @@ Deno.serve(async (req: Request) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const serviceKey = getSupabaseSecretKey()!;
     const sb = createClient(supabaseUrl, serviceKey);
 
     // ── Autorización ────────────────────────────────────────────────────────
     const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
     if (!jwt) return fail("No autenticado", 401);
 
-    const isService = jwt === serviceKey || jwtRole(jwt) === "service_role";
+    const isService = isSupabaseSecretKey(jwt) || jwtRole(jwt) === "service_role";
     if (!isService) {
       const { data: authData, error: authErr } = await sb.auth.getUser(jwt);
       if (authErr || !authData?.user) return fail("No autenticado", 401);

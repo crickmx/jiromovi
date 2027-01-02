@@ -10,6 +10,7 @@
 // ---------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { generarImagenIA, openAiKey } from '../_shared/iaProveedor.ts';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -25,7 +26,7 @@ const json = (body: unknown, status = 200) =>
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  getSupabaseSecretKey()!,
   { auth: { persistSession: false } },
 );
 
@@ -38,7 +39,7 @@ async function usuarioDe(req: Request) {
   const token = auth.replace(/^Bearer\s+/i, '').trim();
   if (!token) return { user: null, servicio: false };
 
-  if (token === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')) return { user: null, servicio: true };
+  if (token === getSupabaseSecretKey()) return { user: null, servicio: true };
   if (token.startsWith('sb_secret_')) return { user: null, servicio: true };
   if (token.startsWith('eyJ')) {
     try {

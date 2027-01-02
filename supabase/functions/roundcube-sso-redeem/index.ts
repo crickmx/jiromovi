@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getMailboxPassword } from "../_shared/emailCredentials.ts";
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const JSON_HEADERS = {
   "Content-Type": "application/json",
@@ -128,7 +129,7 @@ Deno.serve(async (req: Request) => {
 
     const admin = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      getSupabaseSecretKey()!,
       { auth: { autoRefreshToken: false, persistSession: false } },
     );
 

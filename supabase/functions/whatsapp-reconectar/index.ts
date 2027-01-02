@@ -11,10 +11,11 @@
 // `auto_reconnect`, que reengancha desde las credenciales sin pedir QR.
 // ---------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  getSupabaseSecretKey()!,
   { auth: { persistSession: false } },
 );
 
@@ -31,7 +32,7 @@ const MAX_INTENTOS = 3;
 
 function esServicio(token: string) {
   if (!token) return false;
-  if (token === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')) return true;
+  if (token === getSupabaseSecretKey()) return true;
   if (token.startsWith('sb_secret_')) return true;
   if (!token.startsWith('eyJ')) return false;
   try {

@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
+import { getSupabaseSecretKey, isSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,10 +31,10 @@ async function sha256(value: string): Promise<string> {
 
 async function authorized(req: Request, supabase: ReturnType<typeof createClient>): Promise<boolean> {
   const authorization = req.headers.get("Authorization") || "";
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const serviceRoleKey = getSupabaseSecretKey() || "";
   const importToken = Deno.env.get("QUALITAS_CATALOG_IMPORT_TOKEN") || "";
   const suppliedToken = req.headers.get("X-Catalog-Import-Token") || "";
-  if (authorization === `Bearer ${serviceRoleKey}`) return true;
+  if (isSupabaseSecretKey(authorization.replace(/^Bearer\s+/i, ""))) return true;
   if (importToken && suppliedToken === importToken) return true;
   if (!suppliedToken) return false;
   const { data, error } = await supabase.rpc("verify_qualitas_catalog_sync_token", {
@@ -137,7 +138,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 200, headers: corsHeaders });
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    getSupabaseSecretKey()!,
   );
   if (!await authorized(req, supabase)) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {

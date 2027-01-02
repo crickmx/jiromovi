@@ -21,6 +21,7 @@
 // Un solo archivo, sin imports de _shared (se puede pegar en el dashboard).
 // ----------------------------------------------------------------------------
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { getSupabaseSecretKey } from "../_shared/supabaseKeys.ts";
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
@@ -130,7 +131,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: 'Datos inválidos' }, 400);
   }
 
-  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, getSupabaseSecretKey()!, {
     auth: { persistSession: false },
   });
 
